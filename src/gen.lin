@@ -1,0 +1,226 @@
+//! `std.gen` (`phase = "sem"`) generator integration and CLI entrypoints for `ohos-bridge`.
+
+import std.fs
+import std.gen
+import std.os
+
+/// Renders all OpenHarmony bridge artifacts for `model` into a `relPath -> content` map.
+///
+/// In default flat layout (`opts.harLayout == false`), emits:
+/// - `<module>_napi.c`
+/// - `index.d.ts`
+/// - `<Module>.ets`
+/// - `oh-package.json5`
+///
+/// In HAR layout (`opts.harLayout == true`), emits:
+/// - `src/main/cpp/<module>_napi.c`
+/// - `src/main/cpp/types/lib<module>/index.d.ts`
+/// - `src/main/cpp/types/lib<module>/oh-package.json5`
+/// - `src/main/ets/<Module>.ets`
+///
+/// When `opts.emitTemplates == true`, also includes `CMakeLists.txt`, `build-profile.json5`,
+/// HAR `oh-package.json5`, and `build-ohos.sh`.
+pub fun GenerateAll(model: BridgeModel, opts: Options) -> Map[String, String] {
+	let files: Map[String, String] = [:]
+	let napiC = GenerateNapiC(model, opts)
+	let indexDts = GenerateIndexDts(model, opts)
+	let arkTs = GenerateArkTsWrapper(model, opts)
+	let typesPkg = GenerateTypesOhPackageJson5(model)
+
+	if opts.harLayout {
+		let cppDir = "src/main/cpp"
+		let typesDir = cppDir + "/types/lib" + model.moduleName
+		files.Set(cppDir + "/" + model.moduleName + "_napi.c", napiC)
+		files.Set(typesDir + "/index.d.ts", indexDts)
+		files.Set(typesDir + "/oh-package.json5", typesPkg)
+		files.Set("src/main/ets/" + model.wrapperClassName + ".ets", arkTs)
+		if opts.emitTemplates {
+			files.Set(cppDir + "/CMakeLists.txt", GenerateCMakeLists(model))
+			files.Set("oh-package.json5", GenerateHarOhPackageJson5(model))
+			files.Set("build-profile.json5", GenerateBuildProfileJson5())
+			files.Set("build-ohos.sh", GenerateBuildOhosScript(model))
+		}
+	} else {
+		files.Set(model.moduleName + "_napi.c", napiC)
+		files.Set("index.d.ts", indexDts)
+		files.Set(model.wrapperClassName + ".ets", arkTs)
+		files.Set("oh-package.json5", typesPkg)
+		if opts.emitTemplates {
+			files.Set("CMakeLists.txt", GenerateCMakeLists(model))
+			files.Set("har-oh-package.json5", GenerateHarOhPackageJson5(model))
+			files.Set("build-profile.json5", GenerateBuildProfileJson5())
+			files.Set("build-ohos.sh", GenerateBuildOhosScript(model))
+		}
+	}
+	files
+}
+
+/// Extracts `BridgeModel` from `snap`, validates all exported symbols/types, and packages
+/// generated files plus source-mapped diagnostics into a `std.gen.GenOutput`.
+pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.GenOutput {
+	let extracted = ExtractModel(snap, opts)
+	var out = gen.GenOutput.New()
+	for d in extracted.diagnostics {
+		if d.severity == "error" {
+			out.Error(d.file, d.line, d.message)
+		} else {
+			out.Warning(d.file, d.line, d.message)
+		}
+	}
+	if extracted.HasErrors() { return out }
+	let files = GenerateAll(extracted.model, opts)
+	var keys = files.Keys()
+	keys.Sort()
+	for k in keys {
+		out.AddFile(k, files.GetOr(k, ""))
+	}
+	out
+}
+
+/// Executes the OpenHarmony bridge generator against an explicit `std.gen.GenInput` context,
+/// writing generated files (and cleaning up stale files from prior runs) plus diagnostics.
+/// Returns `0` on success or `1` if snapshot parsing or validation reported an error.
+pub fun RunInput(inp: gen.GenInput, opts: Options) -> I64 {
+	match gen.ParseSnapshot(inp.snapshotJson) {
+		.Ok(snap) => {
+			let out = BuildGenOutput(snap, opts)
+			out.EmitTo(inp.outputDir, inp.diagOutPath)
+		}
+		.Err(e) => {
+			var errOut = gen.GenOutput.New()
+			errOut.Error("lin.toml", 1, e)
+			errOut.EmitTo(inp.outputDir, inp.diagOutPath)
+		}
+	}
+}
+
+fun ParseBoolStr(raw: String, fallback: Bool) -> Bool {
+	match AsciiLower(raw.Trim()) {
+		"1" | "true" | "yes" | "on" => true
+		"0" | "false" | "no" | "off" => false
+		_ => fallback
+	}
+}
+
+struct CliConfig {
+	opts: Options
+	customSnapPath: String
+	customOutDir: String
+}
+
+fun ApplyCliAndEnvOverrides(baseOpts: Options, args: List[String]) -> CliConfig {
+	var opts = baseOpts
+	var customSnapPath = ""
+	var customOutDir = ""
+
+	let envMod = os.Env("LIN_OHOS_MODULE").Trim()
+	if envMod.Len() > 0 {
+		opts.moduleName = envMod
+	}
+	let envPkg = os.Env("LIN_OHOS_PACKAGE").Trim()
+	if envPkg.Len() > 0 {
+		opts.packageName = envPkg
+	}
+	let envVer = os.Env("LIN_OHOS_VERSION").Trim()
+	if envVer.Len() > 0 {
+		opts.packageVersion = envVer
+	}
+	let envLinLib = os.Env("LIN_OHOS_LIN_LIB").Trim()
+	if envLinLib.Len() > 0 {
+		opts.linLibName = envLinLib
+	}
+	let envI64 = AsciiLower(os.Env("LIN_OHOS_I64").Trim())
+	if envI64 == "bigint" {
+		opts.i64AsBigInt = true
+	} else if envI64 == "number" {
+		opts.i64AsBigInt = false
+	}
+	let envHar = os.Env("LIN_OHOS_HAR_LAYOUT")
+	if envHar.Len() > 0 {
+		opts.harLayout = ParseBoolStr(envHar, opts.harLayout)
+	}
+	let envTpl = os.Env("LIN_OHOS_TEMPLATES")
+	if envTpl.Len() > 0 {
+		opts.emitTemplates = ParseBoolStr(envTpl, opts.emitTemplates)
+	}
+
+	var i = 1
+	for i < args.Len() {
+		let a = args[i]
+		if a == "--module" && i + 1 < args.Len() {
+			opts.moduleName = args[i + 1].Trim()
+			i += 2
+		} else if a == "--package" && i + 1 < args.Len() {
+			opts.packageName = args[i + 1].Trim()
+			i += 2
+		} else if a == "--version" && i + 1 < args.Len() {
+			opts.packageVersion = args[i + 1].Trim()
+			i += 2
+		} else if a == "--lin-lib" && i + 1 < args.Len() {
+			opts.linLibName = args[i + 1].Trim()
+			i += 2
+		} else if a == "--i64" && i + 1 < args.Len() {
+			let v = AsciiLower(args[i + 1].Trim())
+			if v == "bigint" {
+				opts.i64AsBigInt = true
+			} else if v == "number" {
+				opts.i64AsBigInt = false
+			}
+			i += 2
+		} else if a == "--snapshot" && i + 1 < args.Len() {
+			customSnapPath = args[i + 1].Trim()
+			i += 2
+		} else if (a == "--out-dir" || a == "-o") && i + 1 < args.Len() {
+			customOutDir = args[i + 1].Trim()
+			i += 2
+		} else if a == "--har-layout" {
+			opts.harLayout = true
+			i += 1
+		} else if a == "--templates" {
+			opts.emitTemplates = true
+			i += 1
+		} else if a == "--only-ohos-export" {
+			opts.includeAllExportAttrs = false
+			i += 1
+		} else if a == "--no-camel" {
+			opts.camelCaseJsNames = false
+			i += 1
+		} else if a == "--no-banner" {
+			opts.emitBanner = false
+			i += 1
+		} else {
+			i += 1
+		}
+	}
+
+	CliConfig{
+		opts: opts
+		customSnapPath: customSnapPath
+		customOutDir: customOutDir
+	}
+}
+
+/// Entrypoint helper for `lin.toml` `[[generators]]` (`phase = "sem"`) with custom default `Options`.
+/// Honors `LIN_GEN_*` compiler variables, `LIN_OHOS_*` overrides, and standalone CLI flags.
+pub fun RunCliWithOptions(defaultOpts: Options) -> I64 {
+	var inp = gen.ReadInput()
+	let cli = ApplyCliAndEnvOverrides(defaultOpts, os.Args())
+	if inp.snapshotJson.Len() == 0 && cli.customSnapPath.Len() > 0 {
+		inp.snapshotPath = cli.customSnapPath
+		inp.snapshotJson = fs.ReadText(cli.customSnapPath).Ok() ?? ""
+	}
+	if cli.customOutDir.Len() > 0 {
+		inp.outputDir = cli.customOutDir
+	}
+	RunInput(inp, cli.opts)
+}
+
+/// Standard `pub fun Main() -> I64 { ohos_bridge.RunCli() }` entrypoint for `lin.toml` `[[generators]]` (`phase = "sem"`).
+pub fun RunCli() -> I64 {
+	RunCliWithOptions(Options.Default())
+}
+
+/// Alias for `RunCli()` matching `lin-community` generator conventions.
+pub fun RunGenerator() -> I64 {
+	RunCli()
+}

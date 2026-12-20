@@ -1,0 +1,931 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.fs
+import std.gen
+import std.os
+import std.process
+import std.testing
+
+// Compile-time check that custom bridge attributes attach cleanly to real Lin declarations.
+
+@OhosExport(name: "SamplePoint", doc: "2D coordinate point.")
+struct AnnotatedPoint {
+	pub x: F64
+	pub y: F64
+	@OhosSkip
+	pub scratch: I32
+}
+
+@OhosExport(name: "sampleScale", doc: "Scales a byte buffer.")
+@OhosBytes(param: "buf")
+fun AnnotatedBridgeFn(buf: *U8, len: USize, factor: F64) -> F64 {
+	_ = buf
+	len as F64 * factor
+}
+
+fun MakeAttr(name: String, args: List[gen.AttrArgInfo]) -> gen.AttrInfo {
+	gen.AttrInfo{
+		name: name
+		modAlias: ""
+		line: 1
+		args: args
+	}
+}
+
+fun MakePosArg(val: String) -> gen.AttrArgInfo {
+	gen.AttrArgInfo{ name: ""; value: val }
+}
+
+fun MakeNamedArg(name: String, val: String) -> gen.AttrArgInfo {
+	gen.AttrArgInfo{ name: name; value: val }
+}
+
+fun ReadU16LE(b: String, off: I64) -> I64 {
+	b.ByteAt(off) as I64 | b.ByteAt(off + 1) as I64 << 8
+}
+
+fun ResolveLinCompilerBin() -> String {
+	let explicit = os.Env("LIN_BIN").Trim()
+	if explicit.Len() > 0 { return explicit }
+
+	let exeSuffix = if BuildTarget.OS == .Windows { ".exe" } else { "" }
+	let linHome = os.Env("LIN_HOME").Trim()
+	if linHome.Len() > 0 {
+		let p1 = linHome + "/.lin/bin/lin" + exeSuffix
+		if fs.Exists(p1) { return p1 }
+		let p2 = linHome + "/bin/lin" + exeSuffix
+		if fs.Exists(p2) { return p2 }
+	}
+	let home = if BuildTarget.OS == .Windows { os.Env("USERPROFILE").Trim() } else { os.Env("HOME").Trim() }
+	if home.Len() > 0 {
+		let p3 = home + "/.lin/bin/lin" + exeSuffix
+		if fs.Exists(p3) { return p3 }
+	}
+	"lin"
+}
+
+@Test
+fun TestBridgeAttributesCompile(t: ^testing.Test) {
+	let pt = AnnotatedPoint{ x: 1.5; y: 2.5; scratch: 0 }
+	t.Equal(pt.x, 1.5)
+	t.Equal(AnnotatedBridgeFn(0 as *U8, 4 as USize, 2.0), 8.0)
+}
+
+@Test
+fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
+	let vecStruct = gen.StructInfo{
+		name: "Vec2"
+		modAlias: "geom"
+		file: "src/geom.lin"
+		line: 5
+		vis: "pub"
+		attrs: [MakeAttr("ReprC", []), MakeAttr("OhosExport", [MakeNamedArg("doc", "2D vector.")])]
+		typeParams: []
+		fields: [gen.FieldInfo{
+		name: "x"
+		line: 6
+		typ: "F64"
+		resolvedType: "F64"
+		vis: "pub"
+		isLet: true
+		attrs: []
+	}, gen.FieldInfo{
+		name: "y"
+		line: 7
+		typ: "F64"
+		resolvedType: "F64"
+		vis: "pub"
+		isLet: false
+		attrs: []
+	}, gen.FieldInfo{
+		name: "internalTag"
+		line: 8
+		typ: "I32"
+		resolvedType: "I32"
+		vis: "private"
+		isLet: false
+		attrs: [MakeAttr("OhosSkip", [])]
+	}]
+	}
+
+	let fnAdd = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "AddNumbers"
+		modAlias: ""
+		file: "src/lib.lin"
+		line: 12
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("lin_add_numbers")]), MakeAttr("OhosExport", [MakeNamedArg("doc", "Adds two 32-bit integers.")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+		name: "a"
+		typ: "I32"
+		resolvedType: "I32"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}, gen.ParamInfo{
+		name: "b"
+		typ: "I32"
+		resolvedType: "I32"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}]
+		retType: "I32"
+		resolvedRetType: "I32"
+	}
+
+	let fnChecksum = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "ChecksumBytes"
+		modAlias: ""
+		file: "src/lib.lin"
+		line: 22
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakeNamedArg("symbol", "lin_checksum")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+		name: "data"
+		typ: "*U8"
+		resolvedType: "*U8"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}, gen.ParamInfo{
+		name: "data_len"
+		typ: "USize"
+		resolvedType: "USize"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}, gen.ParamInfo{
+		name: "seed"
+		typ: "I64"
+		resolvedType: "I64"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}]
+		retType: "I64"
+		resolvedRetType: "I64"
+	}
+
+	let fnGreet = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "GreetUser"
+		modAlias: ""
+		file: "src/lib.lin"
+		line: 34
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("lin_greet")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+		name: "name"
+		typ: "*CChar"
+		resolvedType: "*CChar"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}, gen.ParamInfo{
+		name: "loud"
+		typ: "Bool"
+		resolvedType: "Bool"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}]
+		retType: "*CChar"
+		resolvedRetType: "*CChar"
+	}
+
+	let fnScaleVec = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "ScaleVec"
+		modAlias: ""
+		file: "src/lib.lin"
+		line: 45
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("lin_scale_vec")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+		name: "v"
+		typ: "geom.Vec2"
+		resolvedType: "mod_geom_Vec2"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}, gen.ParamInfo{
+		name: "factor"
+		typ: "F64"
+		resolvedType: "F64"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}]
+		retType: "geom.Vec2"
+		resolvedRetType: "mod_geom_Vec2"
+	}
+
+	let fnSkipped = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "InternalHook"
+		modAlias: ""
+		file: "src/lib.lin"
+		line: 60
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("__internal")]), MakeAttr("OhosSkip", [])]
+		typeParams: []
+		params: []
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "ohos_demo"
+		modules: []
+		structs: [vecStruct]
+		enums: []
+		functions: [fnScaleVec, fnSkipped, fnGreet, fnChecksum, fnAdd]
+	}
+
+	let opts = Options.ForModule("math_bridge")
+	let res = ExtractModel(snap, opts)
+	t.Assert(!res.HasErrors())
+	t.Equal(res.model.moduleName, "math_bridge")
+	t.Equal(res.model.wrapperClassName, "MathBridge")
+	t.Equal(res.model.structs.Len(), 1)
+	t.Equal(res.model.structs[0].name, "Vec2")
+	t.Equal(res.model.structs[0].fields.Len(), 2)
+	t.Assert(res.model.structs[0].fields[0].isReadonly)
+
+	// Alphabetically sorted by jsName: addNumbers, checksumBytes, greetUser, scaleVec
+	t.Equal(res.model.functions.Len(), 4)
+	t.Equal(res.model.functions[0].jsName, "addNumbers")
+	t.Equal(res.model.functions[0].cSymbol, "lin_add_numbers")
+	t.Equal(res.model.functions[1].jsName, "checksumBytes")
+	t.Equal(res.model.functions[1].params.Len(), 2)
+	t.Equal(res.model.functions[1].params[0].typ.KindName(), "Bytes")
+	t.Assert(res.model.functions[1].params[0].hasLenPair)
+	t.Equal(res.model.functions[1].params[0].lenCType, "size_t")
+	t.Equal(res.model.functions[2].jsName, "greetUser")
+	t.Equal(res.model.functions[2].params[0].typ.KindName(), "Utf8String")
+	t.Equal(res.model.functions[2].retType.KindName(), "Utf8String")
+	t.Equal(res.model.functions[3].jsName, "scaleVec")
+	t.Equal(res.model.functions[3].params[0].typ.KindName(), "Struct(Vec2)")
+	t.Equal(res.model.functions[3].retType.KindName(), "Struct(Vec2)")
+
+	// Determinism check: reversed function list produces byte-identical NAPI C + ArkTS outputs
+	let snapRev = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "ohos_demo"
+		modules: []
+		structs: [vecStruct]
+		enums: []
+		functions: [fnAdd, fnChecksum, fnGreet, fnSkipped, fnScaleVec]
+	}
+	let resRev = ExtractModel(snapRev, opts)
+	t.Equal(GenerateNapiC(resRev.model, opts), GenerateNapiC(res.model, opts))
+	t.Equal(GenerateIndexDts(resRev.model, opts), GenerateIndexDts(res.model, opts))
+	t.Equal(GenerateArkTsWrapper(resRev.model, opts), GenerateArkTsWrapper(res.model, opts))
+}
+
+@Test
+fun TestNapiCAndArkTsGoldenGeneration(t: ^testing.Test) {
+	let model = BridgeModel{
+		moduleName: "calc_kit"
+		wrapperClassName: "CalcKit"
+		packageName: "libcalc_kit.so"
+		packageVersion: "0.2.0"
+		linLibName: "calc_kit_lin"
+		structs: [OhosStruct{
+		name: "Point"
+		cName: "Point"
+		doc: "2D coordinate."
+		file: "src/lib.lin"
+		line: 3
+		fields: [OhosField{
+		name: "x"
+		cName: "x"
+		typ: .F64
+		isReadonly: true
+	}, OhosField{
+		name: "y"
+		cName: "y"
+		typ: .F64
+		isReadonly: false
+	}]
+	}]
+		functions: [OhosFunc{
+		jsName: "add"
+		cSymbol: "lin_add"
+		doc: "Adds two 32-bit integers."
+		file: "src/lib.lin"
+		line: 10
+		params: [OhosParam{ name: "a"; typ: .I32 }, OhosParam{ name: "b"; typ: .I32 }]
+		retType: .I32
+	}, OhosFunc{
+		jsName: "hashBytes"
+		cSymbol: "lin_hash_bytes"
+		doc: ""
+		file: "src/lib.lin"
+		line: 20
+		params: [OhosParam{
+		name: "buf"
+		typ: .Bytes
+		hasLenPair: true
+		lenCType: "size_t"
+	}, OhosParam{ name: "seed"; typ: .I64 }]
+		retType: .I64
+	}, OhosFunc{
+		jsName: "echoText"
+		cSymbol: "lin_echo_text"
+		doc: ""
+		file: "src/lib.lin"
+		line: 30
+		params: [OhosParam{ name: "text"; typ: .Utf8String }, OhosParam{ name: "upper"; typ: .Bool }]
+		retType: .Utf8String
+	}, OhosFunc{
+		jsName: "scalePoint"
+		cSymbol: "lin_scale_point"
+		doc: ""
+		file: "src/lib.lin"
+		line: 40
+		params: [OhosParam{ name: "pt"; typ: .Struct("Point") }, OhosParam{ name: "k"; typ: .F64 }]
+		retType: .Struct("Point")
+	}, OhosFunc{
+		jsName: "resetState"
+		cSymbol: "lin_reset_state"
+		doc: ""
+		file: "src/lib.lin"
+		line: 50
+		params: []
+		retType: .Void
+	}]
+	}
+
+	let opts = Options.ForModule("calc_kit")
+	let napiC = GenerateNapiC(model, opts)
+
+	// Layer 1: NAPI C golden assertions
+	t.Assert(napiC.Contains("#include \"napi/native_api.h\""))
+	t.Assert(napiC.Contains("""
+		typedef struct Point {
+		    double x;
+		    double y;
+		} Point;
+		"""))
+	t.Assert(napiC.Contains("extern int32_t lin_add(int32_t a, int32_t b);"))
+	t.Assert(napiC.Contains("extern int64_t lin_hash_bytes(const uint8_t *buf, size_t buf_len, int64_t seed);"))
+	t.Assert(napiC.Contains("extern const char *lin_echo_text(const char *text, bool upper);"))
+	t.Assert(napiC.Contains("extern Point lin_scale_point(Point pt, double k);"))
+	t.Assert(napiC.Contains("extern void lin_reset_state(void);"))
+	t.Assert(napiC.Contains("napi_get_cb_info(env, info, &argc, argv, NULL, NULL)"))
+	t.Assert(napiC.Contains("if (argc < 2)"))
+	t.Assert(napiC.Contains("napi_get_value_int32(env, argv[0], &_v32)"))
+	t.Assert(napiC.Contains("napi_get_value_int64(env, argv[1], &(arg_1))"))
+	t.Assert(napiC.Contains("napi_get_value_double(env, _prop, &_f64)"))
+	t.Assert(napiC.Contains("napi_get_value_bool(env, argv[1], &(arg_1))"))
+	t.Assert(napiC.Contains("napi_get_value_string_utf8(env, val, buf, len + 1, &copied)"))
+	t.Assert(napiC.Contains("napi_get_arraybuffer_info(env, val, &data, &len)"))
+	t.Assert(napiC.Contains("napi_get_typedarray_info(env, val, &ta_type, &ta_len, &data, &ab, &byte_offset)"))
+	t.Assert(napiC.Contains("napi_create_int32(env, (int32_t)(native_ret), &(result))"))
+	t.Assert(napiC.Contains("napi_create_int64(env, (int64_t)(native_ret), &(result))"))
+	t.Assert(napiC.Contains("napi_create_string_utf8(env, native_ret, NAPI_AUTO_LENGTH, &(result))"))
+	t.Assert(napiC.Contains("napi_get_undefined(env, &(result))"))
+	t.Assert(napiC.Contains("napi_create_object(env, out)"))
+	t.Assert(napiC.Contains("napi_get_named_property(env, obj, \"x\", &_prop)"))
+	t.Assert(napiC.Contains("napi_set_named_property(env, *out, \"x\", _fval)"))
+	t.Assert(napiC.Contains("napi_throw_error(env, \"EINVAL\""))
+	t.Assert(napiC.Contains("napi_property_descriptor desc[] = {"))
+	t.Assert(napiC.Contains("{ \"add\", NULL, napi_add, NULL, NULL, NULL, napi_default, NULL },"))
+	t.Assert(napiC.Contains("{ \"hashBytes\", NULL, napi_hashBytes, NULL, NULL, NULL, napi_default, NULL },"))
+	t.Assert(napiC.Contains("napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc)"))
+	t.Assert(napiC.Contains("NAPI_MODULE(calc_kit, Init)"))
+	t.Assert(napiC.Contains(".nm_modname = \"calc_kit\""))
+	t.Assert(napiC.Contains("__attribute__((constructor)) static void Register_calc_kit_Module(void)"))
+	t.Assert(napiC.Contains("napi_module_register(&calc_kit_module);"))
+
+	// BigInt mode verification
+	let bigOpts = Options{ moduleName: "calc_kit"; i64AsBigInt: true }
+	let napiBig = GenerateNapiC(model, bigOpts)
+	t.Assert(napiBig.Contains("napi_get_value_bigint_int64(env, argv[1], &(arg_1), &_lossless)"))
+	t.Assert(napiBig.Contains("napi_create_bigint_int64(env, (int64_t)(native_ret), &(result))"))
+
+	// Layer 2: index.d.ts golden assertions
+	let dts = GenerateIndexDts(model, opts)
+	t.Assert(dts.Contains("""
+		/** 2D coordinate. */
+		export interface Point {
+		  readonly x: number;
+		  y: number;
+		}
+		"""))
+	t.Assert(dts.Contains("""
+		/** Adds two 32-bit integers. */
+		export function add(a: number, b: number): number;
+		"""))
+	t.Assert(dts.Contains("export function hashBytes(buf: ArrayBuffer | Uint8Array, seed: number): number;"))
+	t.Assert(dts.Contains("export function echoText(text: string, upper: boolean): string;"))
+	t.Assert(dts.Contains("export function scalePoint(pt: Point, k: number): Point;"))
+	t.Assert(dts.Contains("export function resetState(): void;"))
+
+	let dtsBig = GenerateIndexDts(model, bigOpts)
+	t.Assert(dtsBig.Contains("export function hashBytes(buf: ArrayBuffer | Uint8Array, seed: bigint): bigint;"))
+
+	// Layer 2: <Module>.ets golden assertions
+	let ets = GenerateArkTsWrapper(model, opts)
+	t.Assert(ets.Contains("import native from 'libcalc_kit.so';"))
+	t.Assert(ets.Contains("export interface Point {"))
+	t.Assert(ets.Contains("""
+		export function add(a: number, b: number): number {
+		  return native.add(a, b);
+		}
+		"""))
+	t.Assert(ets.Contains("""
+		export function resetState(): void {
+		  native.resetState();
+		}
+		"""))
+
+	// Layer 2: oh-package.json5 golden assertions
+	let ohPkg = GenerateTypesOhPackageJson5(model)
+	t.Assert(ohPkg.Contains("\"name\": \"libcalc_kit.so\""))
+	t.Assert(ohPkg.Contains("\"types\": \"./index.d.ts\""))
+	t.Assert(ohPkg.Contains("\"version\": \"0.2.0\""))
+
+	// Layer 3: HAR layout + starter templates
+	let harOpts = Options{ moduleName: "calc_kit"; harLayout: true; emitTemplates: true }
+	let harFiles = GenerateAll(model, harOpts)
+	t.Assert(harFiles.Has("src/main/cpp/calc_kit_napi.c"))
+	t.Assert(harFiles.Has("src/main/cpp/types/libcalc_kit/index.d.ts"))
+	t.Assert(harFiles.Has("src/main/cpp/types/libcalc_kit/oh-package.json5"))
+	t.Assert(harFiles.Has("src/main/ets/CalcKit.ets"))
+	t.Assert(harFiles.Has("src/main/cpp/CMakeLists.txt"))
+	t.Assert(harFiles.Has("oh-package.json5"))
+	t.Assert(harFiles.Has("build-profile.json5"))
+	t.Assert(harFiles.Has("build-ohos.sh"))
+	t.Assert(harFiles.GetOr("src/main/cpp/CMakeLists.txt", "").Contains("libace_napi.z.so"))
+	t.Assert(harFiles.GetOr("build-ohos.sh", "").Contains("aarch64-ohos"))
+	t.Assert(harFiles.GetOr("build-ohos.sh", "").Contains("riscv64-ohos"))
+	t.Assert(harFiles.GetOr("build-ohos.sh", "").Contains("loongarch64-ohos"))
+}
+
+@Test
+fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
+	let badStruct = gen.StructInfo{
+		name: "BadRecord"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 4
+		vis: "pub"
+		attrs: [MakeAttr("OhosExport", [])]
+		typeParams: []
+		fields: [gen.FieldInfo{
+		name: "tags"
+		line: 5
+		typ: "List[String]"
+		resolvedType: "List[String]"
+		vis: "pub"
+		isLet: false
+		attrs: []
+	}]
+	}
+
+	let fnGcString = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "BadString"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 10
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("bad_string")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+		name: "s"
+		typ: "String"
+		resolvedType: "String"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}]
+		retType: "I32 ! String"
+		resolvedRetType: "Result[I32,String]"
+	}
+
+	let fnGeneric = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "GenericOp"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 20
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("generic_op")])]
+		typeParams: ["T"]
+		params: []
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+
+	let fnOption = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "MaybeVal"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 30
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("maybe_val")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+		name: "v"
+		typ: "?I32"
+		resolvedType: "?I32"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}]
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "bad_demo"
+		modules: []
+		structs: [badStruct]
+		enums: []
+		functions: [fnGcString, fnGeneric, fnOption]
+	}
+
+	let res = ExtractModel(snap, Options.Default())
+	t.Assert(res.HasErrors())
+	t.Assert(res.diagnostics.Len() >= 5)
+
+	let genOut = BuildGenOutput(snap, Options.Default())
+	t.Equal(genOut.files.Len(), 0)
+	t.Assert(genOut.diagnostics.Len() >= 5)
+
+	var foundStringErr = false
+	var foundResultErr = false
+	var foundGenericErr = false
+	var foundOptionErr = false
+	var foundStructErr = false
+	for d in genOut.diagnostics {
+		t.Equal(d.severity, "error")
+		if d.message.Contains("GC-managed Lin `String`") {
+			foundStringErr = true
+		}
+		if d.message.Contains("generic/container type") && d.file == "src/bad.lin" {
+			foundResultErr = true
+		}
+		if d.message.Contains("generic function") {
+			foundGenericErr = true
+		}
+		if d.message.Contains("nullable Lin Option") {
+			foundOptionErr = true
+		}
+		if d.message.Contains("struct `BadRecord` field `tags`") {
+			foundStructErr = true
+		}
+	}
+	t.Assert(foundStringErr)
+	t.Assert(foundResultErr)
+	t.Assert(foundGenericErr)
+	t.Assert(foundOptionErr)
+	t.Assert(foundStructErr)
+
+	// Duplicate C symbol & ArkTS name check
+	let dupA = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "DoWork"
+		modAlias: ""
+		file: "src/dup.lin"
+		line: 3
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("same_c_sym")])]
+		typeParams: []
+		params: []
+		retType: "I32"
+		resolvedRetType: "I32"
+	}
+	let dupB = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "do_work"
+		modAlias: ""
+		file: "src/dup.lin"
+		line: 9
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("same_c_sym")])]
+		typeParams: []
+		params: []
+		retType: "I32"
+		resolvedRetType: "I32"
+	}
+	let dupSnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "dup"
+		modules: []
+		structs: []
+		enums: []
+		functions: [dupA, dupB]
+	}
+	let dupRes = ExtractModel(dupSnap, Options.Default())
+	t.Assert(dupRes.HasErrors())
+	t.Equal(dupRes.diagnostics.Len(), 2)
+}
+
+@Test
+fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
+	let sampleJson = "{\"schemaVersion\":1,\"experimental\":true,\"projectDir\":\"ohos_sample\",\"modules\":[],\"structs\":[],\"enums\":[],\"functions\":[{\"owner\":\"\",\"traitName\":\"\",\"name\":\"Add\",\"modAlias\":\"\",\"file\":\"src/lib.lin\",\"line\":5,\"vis\":\"pub\",\"attrs\":[{\"name\":\"Export\",\"modAlias\":\"\",\"line\":4,\"args\":[{\"name\":\"symbol\",\"value\":\"lin_add\"}]}],\"typeParams\":[],\"params\":[{\"name\":\"a\",\"type\":\"I32\",\"resolvedType\":\"I32\",\"isVar\":false,\"isSelf\":false,\"isVariadic\":false},{\"name\":\"b\",\"type\":\"I32\",\"resolvedType\":\"I32\",\"isVar\":false,\"isSelf\":false,\"isVariadic\":false}],\"retType\":\"I32\",\"resolvedRetType\":\"I32\"}]}"
+
+	let outDir = ".lin/tmp/ohos_bridge_gen_test"
+	let diagPath = ".lin/tmp/ohos_bridge_gen_diag.txt"
+	let inp = gen.GenInput{
+		phase: "sem"
+		projectDir: "."
+		outputDir: outDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: sampleJson
+		diagOutPath: diagPath
+	}
+
+	// First run emits alpha_napi.c, Alpha.ets, index.d.ts, oh-package.json5
+	t.Equal(RunInput(inp, Options.ForModule("alpha")), 0)
+	t.Assert(fs.Exists(outDir + "/alpha_napi.c"))
+	t.Assert(fs.Exists(outDir + "/Alpha.ets"))
+	t.Assert(fs.Exists(outDir + "/index.d.ts"))
+	t.Assert(fs.Exists(outDir + "/oh-package.json5"))
+
+	// Second run switches module to beta; stale alpha_napi.c and Alpha.ets must be removed automatically.
+	t.Equal(RunInput(inp, Options.ForModule("beta")), 0)
+	t.Assert(fs.Exists(outDir + "/beta_napi.c"))
+	t.Assert(fs.Exists(outDir + "/Beta.ets"))
+	t.Assert(!fs.Exists(outDir + "/alpha_napi.c"))
+	t.Assert(!fs.Exists(outDir + "/Alpha.ets"))
+
+	// Invalid snapshot JSON must report source-mapped error and exit with code 1.
+	let badInp = gen.GenInput{
+		phase: "sem"
+		projectDir: "."
+		outputDir: outDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: ""
+		diagOutPath: diagPath
+	}
+	t.Equal(RunInput(badInp, Options.ForModule("beta")), 1)
+	t.Assert((fs.ReadText(diagPath).Ok() ?? "").Contains("error|lin.toml|1|"))
+
+	// CLI flag parsing check
+	let cli = ApplyCliAndEnvOverrides(Options.Default(), ["ohosgen", "--module", "demo_mod", "--package", "@ohos/demo", "--version", "1.2.3", "--lin-lib", "demo_core", "--i64", "bigint", "--har-layout", "--templates", "--only-ohos-export", "--no-camel", "--no-banner", "--snapshot", "snap.json", "--out-dir", "out"])
+	t.Equal(cli.opts.moduleName, "demo_mod")
+	t.Equal(cli.opts.packageName, "@ohos/demo")
+	t.Equal(cli.opts.packageVersion, "1.2.3")
+	t.Equal(cli.opts.linLibName, "demo_core")
+	t.Assert(cli.opts.i64AsBigInt)
+	t.Assert(cli.opts.harLayout)
+	t.Assert(cli.opts.emitTemplates)
+	t.Assert(!cli.opts.includeAllExportAttrs)
+	t.Assert(!cli.opts.camelCaseJsNames)
+	t.Assert(!cli.opts.emitBanner)
+	t.Equal(cli.customSnapPath, "snap.json")
+	t.Equal(cli.customOutDir, "out")
+
+	// Clean up temp files
+	_ = fs.Remove(outDir + "/beta_napi.c")
+	_ = fs.Remove(outDir + "/Beta.ets")
+	_ = fs.Remove(outDir + "/index.d.ts")
+	_ = fs.Remove(outDir + "/oh-package.json5")
+	_ = fs.Remove(outDir + "/.lin_gen_manifest")
+	_ = fs.Remove(diagPath)
+}
+
+@Test
+fun TestAllScalarWidthsHandlesStructStringsAndEmptyModule(t: ^testing.Test) {
+	let model = BridgeModel{
+		moduleName: "full_types"
+		wrapperClassName: "FullTypes"
+		packageName: "libfull_types.so"
+		packageVersion: "0.1.0"
+		linLibName: "full_types_lin"
+		structs: [OhosStruct{
+		name: "Config"
+		cName: "Config"
+		doc: "Native configuration."
+		file: "src/cfg.lin"
+		line: 2
+		fields: [OhosField{
+		name: "label"
+		cName: "label"
+		typ: .Utf8String
+		isReadonly: true
+	}, OhosField{
+		name: "flags"
+		cName: "flags"
+		typ: .U32
+		isReadonly: false
+	}, OhosField{
+		name: "ctx"
+		cName: "ctx"
+		typ: .Handle
+		isReadonly: false
+	}]
+	}]
+		functions: [OhosFunc{
+		jsName: "openSession"
+		cSymbol: "lin_open_session"
+		doc: ""
+		file: "src/cfg.lin"
+		line: 15
+		params: [OhosParam{ name: "cfg"; typ: .Struct("Config") }, OhosParam{
+		name: "raw"
+		typ: .Bytes
+		hasLenPair: false
+		lenCType: ""
+	}]
+		retType: .Handle
+	}, OhosFunc{
+		jsName: "mixScalars"
+		cSymbol: "lin_mix_scalars"
+		doc: ""
+		file: "src/cfg.lin"
+		line: 25
+		params: [OhosParam{ name: "a"; typ: .I8 }, OhosParam{ name: "b"; typ: .U16 }, OhosParam{ name: "c"; typ: .U64 }, OhosParam{ name: "d"; typ: .F32 }]
+		retType: .U32
+	}]
+	}
+
+	let napi = GenerateNapiC(model, Options.ForModule("full_types"))
+	t.Assert(napi.Contains("ohos_free_Config"))
+	t.Assert(napi.Contains("ohos_free_Config(&arg_0);"))
+	t.Assert(napi.Contains("napi_get_value_uint32"))
+	t.Assert(napi.Contains("napi_create_uint32"))
+	t.Assert(napi.Contains("extern void *lin_open_session(Config cfg, const uint8_t *raw);"))
+	t.Assert(napi.Contains("extern uint32_t lin_mix_scalars(int8_t a, uint16_t b, uint64_t c, float d);"))
+
+	// Empty-function module must still emit valid C without zero-length descriptor array
+	let emptyModel = BridgeModel{
+		moduleName: "empty_mod"
+		wrapperClassName: "EmptyMod"
+		packageName: "libempty_mod.so"
+		packageVersion: "0.1.0"
+		linLibName: "empty_mod_lin"
+		structs: []
+		functions: []
+	}
+	let emptyNapi = GenerateNapiC(emptyModel, Options.ForModule("empty_mod"))
+	t.Assert(!emptyNapi.Contains("napi_property_descriptor desc[]"))
+	t.Assert(emptyNapi.Contains("return exports;"))
+}
+
+@Test
+fun TestE2ECrossCompileOhosTargetsSharedAndStatic(t: ^testing.Test) {
+	let tmpDir = ".lin/tmp/ohos_e2e_smoke"
+	_ = fs.EnsureDir(tmpDir)
+	let srcPath = tmpDir + "/math_bridge.lin"
+	let armSoPath = tmpDir + "/libmath_bridge_lin_arm64.so"
+	let armAPath = tmpDir + "/libmath_bridge_lin_arm64.a"
+	let rvSoPath = tmpDir + "/libmath_bridge_lin_rv64.so"
+	let laSoPath = tmpDir + "/libmath_bridge_lin_la64.so"
+
+	let linSrc = """
+		@When(BuildTarget.OS == .Ohos)
+		@NoGC
+		fun PlatformBias() -> I64 { 7 }
+
+		@When(BuildTarget.OS != .Ohos)
+		@NoGC
+		fun PlatformBias() -> I64 { 0 }
+
+		@Export("lin_ohos_add")
+		@NoGC
+		pub fun OhosAdd(a: I64, b: I64) -> I64 {
+			a + b + PlatformBias()
+		}
+
+		@Export("lin_ohos_scale")
+		@NoGC
+		pub fun OhosScale(x: F64, factor: F64) -> F64 {
+			x * factor
+		}
+		"""
+	match fs.WriteText(srcPath, linSrc) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to write E2E Lin fixture source")
+	}
+
+	let linBin = ResolveLinCompilerBin()
+
+	// 1. Cross-compile to OpenHarmony ARM64 shared library (`aarch64-ohos --shared`)
+	var cmdSo = process.Command.New(linBin)
+	cmdSo.Arg("build")
+	cmdSo.Arg(srcPath)
+	cmdSo.Arg("--target")
+	cmdSo.Arg("aarch64-ohos")
+	cmdSo.Arg("--shared")
+	cmdSo.Arg("-o")
+	cmdSo.Arg(armSoPath)
+	match cmdSo.Output() {
+		.Ok(out) => {
+			t.Assert(out.Success(), "lin build --target aarch64-ohos --shared failed: " + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute lin compiler (" + linBin + "): " + e.message)
+	}
+
+	t.Assert(fs.Exists(armSoPath), "expected OpenHarmony ARM64 .so artifact to exist")
+	let soBytes = fs.ReadText(armSoPath).Ok() ?? ""
+	t.Assert(soBytes.Len() > 1024, "OpenHarmony .so should be non-empty ELF64 binary")
+	// Verify ELF64 header: 0x7F 'E' 'L' 'F', EI_CLASS=2 (64-bit), EI_DATA=1 (LE), e_type=3 (ET_DYN), e_machine=183 (EM_AARCH64)
+	t.Equal(soBytes.ByteAt(0) as I64, 0x7F)
+	t.Equal(soBytes.ByteAt(1) as I64, b'E' as I64)
+	t.Equal(soBytes.ByteAt(2) as I64, b'L' as I64)
+	t.Equal(soBytes.ByteAt(3) as I64, b'F' as I64)
+	t.Equal(soBytes.ByteAt(4) as I64, 2)
+	t.Equal(soBytes.ByteAt(5) as I64, 1)
+	t.Equal(ReadU16LE(soBytes, 16), 3)
+	t.Equal(ReadU16LE(soBytes, 18), 183)
+	t.Assert(!soBytes.Contains("libc.so.6"), "OpenHarmony .so must not link glibc libc.so.6")
+	t.Assert(soBytes.Contains("libmath_bridge_lin_arm64.so"), "OpenHarmony .so should embed DT_SONAME")
+	t.Assert(soBytes.Contains("lin_ohos_add"), "OpenHarmony .so should export lin_ohos_add")
+	t.Assert(soBytes.Contains("lin_ohos_scale"), "OpenHarmony .so should export lin_ohos_scale")
+
+	// 2. Cross-compile to OpenHarmony ARM64 static library (`aarch64-ohos --static`)
+	var cmdA = process.Command.New(linBin)
+	cmdA.Arg("build")
+	cmdA.Arg(srcPath)
+	cmdA.Arg("--target")
+	cmdA.Arg("aarch64-ohos")
+	cmdA.Arg("--static")
+	cmdA.Arg("-o")
+	cmdA.Arg(armAPath)
+	match cmdA.Output() {
+		.Ok(out) => {
+			t.Assert(out.Success(), "lin build --target aarch64-ohos --static failed: " + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute lin compiler for static build: " + e.message)
+	}
+
+	t.Assert(fs.Exists(armAPath), "expected OpenHarmony ARM64 .a artifact to exist")
+	let aBytes = fs.ReadText(armAPath).Ok() ?? ""
+	t.Assert(aBytes.StartsWith("!<arch>\n"), "OpenHarmony .a should have GNU ar archive magic")
+	t.Assert(aBytes.Contains("lin_ohos_add"), "OpenHarmony .a should export lin_ohos_add")
+	t.Assert(aBytes.Contains("lin_ohos_scale"), "OpenHarmony .a should export lin_ohos_scale")
+
+	// 3. Cross-compile to OpenHarmony RISC-V 64 shared library (`riscv64-ohos --shared`, EM_RISCV = 243)
+	var cmdRv = process.Command.New(linBin)
+	cmdRv.Arg("build")
+	cmdRv.Arg(srcPath)
+	cmdRv.Arg("--target")
+	cmdRv.Arg("riscv64-ohos")
+	cmdRv.Arg("--shared")
+	cmdRv.Arg("-o")
+	cmdRv.Arg(rvSoPath)
+	match cmdRv.Output() {
+		.Ok(out) => {
+			t.Assert(out.Success(), "lin build --target riscv64-ohos --shared failed: " + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute lin compiler for riscv64-ohos: " + e.message)
+	}
+	let rvBytes = fs.ReadText(rvSoPath).Ok() ?? ""
+	t.Equal(ReadU16LE(rvBytes, 16), 3)
+	t.Equal(ReadU16LE(rvBytes, 18), 243)
+	t.Assert(rvBytes.Contains("lin_ohos_add"))
+
+	// 4. Cross-compile to OpenHarmony LoongArch64 shared library (`loongarch64-ohos --shared`, EM_LOONGARCH = 258)
+	var cmdLa = process.Command.New(linBin)
+	cmdLa.Arg("build")
+	cmdLa.Arg(srcPath)
+	cmdLa.Arg("--target")
+	cmdLa.Arg("loongarch64-ohos")
+	cmdLa.Arg("--shared")
+	cmdLa.Arg("-o")
+	cmdLa.Arg(laSoPath)
+	match cmdLa.Output() {
+		.Ok(out) => {
+			t.Assert(out.Success(), "lin build --target loongarch64-ohos --shared failed: " + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute lin compiler for loongarch64-ohos: " + e.message)
+	}
+	let laBytes = fs.ReadText(laSoPath).Ok() ?? ""
+	t.Equal(ReadU16LE(laBytes, 16), 3)
+	t.Equal(ReadU16LE(laBytes, 18), 258)
+	t.Assert(laBytes.Contains("lin_ohos_add"))
+
+	_ = fs.Remove(srcPath)
+	_ = fs.Remove(armSoPath)
+	_ = fs.Remove(armAPath)
+	_ = fs.Remove(rvSoPath)
+	_ = fs.Remove(laSoPath)
+}
