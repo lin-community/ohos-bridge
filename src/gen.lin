@@ -77,14 +77,80 @@ pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.GenOutput {
 	out
 }
 
+fun ParentDirOf(path: String) -> String {
+	var slash = -1
+	var i = 0
+	for i < path.Len() {
+		let b = path.ByteAt(i)
+		if b == b'/' || b == b'\\' {
+			slash = i
+		}
+		i += 1
+	}
+	if slash > 0 { return path.Slice(0, slash) }
+	""
+}
+
+fun EmitDiagOnly(out: gen.GenOutput, diagOutPath: String) -> I64 {
+	out.EmitTo("", diagOutPath)
+}
+
+fun EmitOutputChecked(var out: gen.GenOutput, outputDir: String, diagOutPath: String) -> I64 {
+	for d in out.diagnostics {
+		if d.severity == "error" { return EmitDiagOnly(out, diagOutPath) }
+	}
+	if outputDir != "" && out.files.Len() > 0 {
+		if fs.Exists(outputDir) && !fs.IsDirectory(outputDir) {
+			out.Error(outputDir, 1, "failed to write OpenHarmony bridge output: \"" + outputDir + "\" is an existing file, not a directory")
+			return EmitDiagOnly(out, diagOutPath)
+		}
+		match fs.EnsureDir(outputDir) {
+			.Ok(_) => {}
+			.Err(e) => {
+				out.Error(outputDir, 1, "failed to create OpenHarmony bridge output directory \"" + outputDir + "\": " + e.ToString())
+				return EmitDiagOnly(out, diagOutPath)
+			}
+		}
+		for relPath, _ in out.files {
+			let fullPath = outputDir + "/" + relPath
+			let parent = ParentDirOf(fullPath)
+			if parent != "" {
+				if fs.Exists(parent) && !fs.IsDirectory(parent) {
+					out.Error(parent, 1, "failed to write OpenHarmony bridge file \"" + fullPath + "\": parent path \"" + parent + "\" is a file")
+					return EmitDiagOnly(out, diagOutPath)
+				}
+				match fs.EnsureDir(parent) {
+					.Ok(_) => {}
+					.Err(e) => {
+						out.Error(parent, 1, "failed to create directory \"" + parent + "\" for \"" + relPath + "\": " + e.ToString())
+						return EmitDiagOnly(out, diagOutPath)
+					}
+				}
+			}
+		}
+	}
+	let rc = out.EmitTo(outputDir, diagOutPath)
+	if rc != 0 { return rc }
+	if outputDir != "" && out.files.Len() > 0 {
+		for relPath, _ in out.files {
+			let fullPath = outputDir + "/" + relPath
+			if !fs.Exists(fullPath) {
+				out.Error(fullPath, 1, "failed to write generated OpenHarmony bridge file \"" + fullPath + "\"")
+				return EmitDiagOnly(out, diagOutPath)
+			}
+		}
+	}
+	0
+}
+
 /// Executes the OpenHarmony bridge generator against an explicit `std.gen.GenInput` context,
 /// writing generated files (and cleaning up stale files from prior runs) plus diagnostics.
 /// Returns `0` on success or `1` if snapshot parsing or validation reported an error.
 pub fun RunInput(inp: gen.GenInput, opts: Options) -> I64 {
 	match gen.ParseSnapshot(inp.snapshotJson) {
 		.Ok(snap) => {
-			let out = BuildGenOutput(snap, opts)
-			out.EmitTo(inp.outputDir, inp.diagOutPath)
+			var out = BuildGenOutput(snap, opts)
+			EmitOutputChecked(var out, inp.outputDir, inp.diagOutPath)
 		}
 		.Err(e) => {
 			var errOut = gen.GenOutput.New()

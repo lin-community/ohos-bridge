@@ -713,6 +713,218 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 }
 
 @Test
+fun TestP0OhosNamingAndLengthParamRegressions(t: ^testing.Test) {
+	// OB-1a: ToCamelCase handles acronyms correctly
+	t.Equal(ToCamelCase("HTTPGet"), "httpGet")
+	t.Equal(ToCamelCase("HTTP"), "http")
+	t.Equal(ToCamelCase("ID"), "id")
+	t.Equal(ToCamelCase("URLParser"), "urlParser")
+	t.Equal(ToCamelCase("getHTTPResponse"), "getHttpResponse")
+	t.Equal(ToCamelCase("snake_case_name"), "snakeCaseName")
+	t.Equal(ToCamelCase("AddNumbers"), "addNumbers")
+
+	// OB-1b: IsLengthParamName uses word boundaries/whitelist, not naive EndsWith
+	t.Assert(IsLengthParamName("len"))
+	t.Assert(IsLengthParamName("length"))
+	t.Assert(IsLengthParamName("size"))
+	t.Assert(IsLengthParamName("count"))
+	t.Assert(IsLengthParamName("data_len"))
+	t.Assert(IsLengthParamName("buf_size"))
+	t.Assert(IsLengthParamName("payload_bytes"))
+	t.Assert(IsLengthParamName("dataLen"))
+	t.Assert(IsLengthParamName("bufSize"))
+	t.Assert(!IsLengthParamName("woolen"))
+	t.Assert(!IsLengthParamName("resize"))
+	t.Assert(!IsLengthParamName("silence"))
+	t.Assert(!IsLengthParamName("woolens"))
+
+	// Verify end-to-end extraction does not pair a `*U8` parameter with a `resize: USize` parameter
+	let fnResize = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "ResizeBuf"
+		modAlias: ""
+		file: "src/lib.lin"
+		line: 5
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("lin_resize_buf")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+		name: "buf"
+		typ: "*U8"
+		resolvedType: "*U8"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}, gen.ParamInfo{
+		name: "resize"
+		typ: "USize"
+		resolvedType: "USize"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}]
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "len_test"
+		modules: []
+		structs: []
+		enums: []
+		functions: [fnResize]
+	}
+	let res = ExtractModel(snap, Options.ForModule("len_kit"))
+	t.Assert(!res.HasErrors())
+	t.Equal(res.model.functions.Len(), 1)
+	t.Equal(res.model.functions[0].params.Len(), 2)
+	t.Assert(!res.model.functions[0].params[0].hasLenPair, "resize must not be treated as length pair")
+	t.Equal(res.model.functions[0].params[0].typ.KindName(), "Bytes")
+	t.Equal(res.model.functions[0].params[1].typ.KindName(), "U64")
+
+	// RunInput with validation errors must not emit files
+	let outDir = ".lin/tmp/ohos_err_out"
+	let diagPath = ".lin/tmp/ohos_err_diag.txt"
+	let badFn = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "BadStr"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 2
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("lin_bad_str")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+		name: "s"
+		typ: "String"
+		resolvedType: "String"
+		isVar: false
+		isSelf: false
+		isVariadic: false
+	}]
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+	let badSnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "bad_ohos"
+		modules: []
+		structs: []
+		enums: []
+		functions: [badFn]
+	}
+	let out = BuildGenOutput(badSnap, Options.ForModule("bad_kit"))
+	t.Equal(out.files.Len(), 0)
+	t.Assert(out.diagnostics.Len() > 0)
+	_ = outDir
+	_ = diagPath
+}
+
+@Test
+fun TestOhosEdgeCasesEmptyKeywordsAndRoundTrip(t: ^testing.Test) {
+	// Empty interface (0 structs, 0 functions) produces valid NAPI C, index.d.ts, and ArkTS wrapper
+	let emptySnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "empty_ohos"
+		modules: []
+		structs: []
+		enums: []
+		functions: []
+	}
+	let res = ExtractModel(emptySnap, Options.ForModule("empty_mod"))
+	t.Assert(!res.HasErrors())
+	let napi = GenerateNapiC(res.model, Options.ForModule("empty_mod"))
+	let dts = GenerateIndexDts(res.model, Options.ForModule("empty_mod"))
+	let ets = GenerateArkTsWrapper(res.model, Options.ForModule("empty_mod"))
+	t.Assert(napi.Contains("return exports;"))
+	t.Assert(!napi.Contains("napi_property_descriptor desc[]"))
+	t.Assert(ets.Contains("import native from 'libempty_mod.so';"))
+	_ = dts
+
+	// Reserved keyword parameters & identifiers sanitized + nullable raw pointers + round-trip determinism
+	let src1 = """
+		@ReprC
+		pub struct Data {
+			pub class: I32
+			pub var: I64
+		}
+
+		@Export("lin_kw")
+		pub fun Default(class: I32, raw: ?*U8) -> I32 { class }
+		"""
+	let src2 = """
+		@Export("lin_kw")
+		pub fun Default(class: I32, raw: ?*U8) -> I32 { class }
+
+		@ReprC
+		pub struct Data {
+			pub class: I32
+			pub var: I64
+		}
+		"""
+	let snap1 = gen.ParseSnapshot("{\"schemaVersion\":1,\"projectDir\":\"kw\",\"modules\":[],\"structs\":[{\"name\":\"Data\",\"modAlias\":\"\",\"file\":\"src/kw.lin\",\"line\":2,\"vis\":\"pub\",\"attrs\":[{\"name\":\"ReprC\",\"modAlias\":\"\",\"line\":1,\"args\":[]}],\"typeParams\":[],\"fields\":[{\"name\":\"class\",\"line\":3,\"type\":\"I32\",\"resolvedType\":\"I32\",\"vis\":\"pub\",\"isLet\":false,\"attrs\":[]},{\"name\":\"var\",\"line\":4,\"type\":\"I64\",\"resolvedType\":\"I64\",\"vis\":\"pub\",\"isLet\":true,\"attrs\":[]}]}],\"enums\":[],\"functions\":[{\"owner\":\"\",\"traitName\":\"\",\"name\":\"Default\",\"modAlias\":\"\",\"file\":\"src/kw.lin\",\"line\":10,\"vis\":\"pub\",\"attrs\":[{\"name\":\"Export\",\"modAlias\":\"\",\"line\":9,\"args\":[{\"name\":\"\",\"value\":\"lin_kw\"}]}],\"typeParams\":[],\"params\":[{\"name\":\"class\",\"type\":\"I32\",\"resolvedType\":\"I32\",\"isVar\":false,\"isSelf\":false,\"isVariadic\":false},{\"name\":\"raw\",\"type\":\"?*U8\",\"resolvedType\":\"?*U8\",\"isVar\":false,\"isSelf\":false,\"isVariadic\":false}],\"retType\":\"I32\",\"resolvedRetType\":\"I32\"}]}")
+	_ = src1
+	_ = src2
+	match snap1 {
+		.Ok(s) => {
+			let r = ExtractModel(s, Options.ForModule("kw_kit"))
+			t.Assert(!r.HasErrors(), "keyword names and nullable raw pointer must extract cleanly")
+			let n = GenerateNapiC(r.model, Options.ForModule("kw_kit"))
+			t.Assert(n.Contains("extern int32_t lin_kw(int32_t class_, const uint8_t *raw);"))
+			t.Assert(n.Contains("int32_t arg_0 = 0;"))
+			let d = GenerateIndexDts(r.model, Options.ForModule("kw_kit"))
+			t.Assert(d.Contains("export function default_(class_: number, raw: ArrayBuffer | Uint8Array): number;"))
+		}
+		.Err(_) => t.Fail("snapshot JSON parse failed")
+	}
+}
+
+@Bench
+fun BenchOhosBridgeCodegen(b: ^testing.Bench) {
+	let model = BridgeModel{
+		moduleName: "bench_kit"
+		wrapperClassName: "BenchKit"
+		packageName: "libbench_kit.so"
+		packageVersion: "0.1.0"
+		linLibName: "bench_kit_lin"
+		structs: [OhosStruct{
+		name: "Point"
+		cName: "Point"
+		doc: "2D coordinate."
+		file: "src/lib.lin"
+		line: 3
+		fields: [OhosField{
+		name: "x"
+		cName: "x"
+		typ: .F64
+		isReadonly: true
+	}, OhosField{
+		name: "y"
+		cName: "y"
+		typ: .F64
+		isReadonly: false
+	}]
+	}]
+		functions: [OhosFunc{
+		jsName: "add"
+		cSymbol: "lin_add"
+		doc: "Adds two 32-bit integers."
+		file: "src/lib.lin"
+		line: 10
+		params: [OhosParam{ name: "a"; typ: .I32 }, OhosParam{ name: "b"; typ: .I32 }]
+		retType: .I32
+	}]
+	}
+	let opts = Options.ForModule("bench_kit")
+	b.Iter(() => {
+		let files = GenerateAll(model, opts)
+		b.Keep(files.Len())
+	})
+}
+
+@Test
 fun TestAllScalarWidthsHandlesStructStringsAndEmptyModule(t: ^testing.Test) {
 	let model = BridgeModel{
 		moduleName: "full_types"

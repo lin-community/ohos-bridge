@@ -400,30 +400,55 @@ pub fun ToPascalCase(name: String) -> String {
 }
 
 /// Converts a `PascalCase` or `snake_case` name into idiomatic ArkTS `camelCase`.
+/// Handles leading uppercase acronym runs (e.g. `HTTPGet` -> `httpGet`, `ID` -> `id`, `URLParser` -> `urlParser`).
 pub fun ToCamelCase(name: String) -> String {
 	let raw = name.Trim()
 	if raw.Len() == 0 { return "fn_" }
+	if raw.Contains("_") || raw.Contains("-") {
+		let sb = StringBuilder.New()
+		var capNext = false
+		var wrote = false
+		var i = 0
+		for i < raw.Len() {
+			let b = raw.ByteAt(i)
+			if b == b'_' || b == b'-' {
+				if wrote {
+					capNext = true
+				}
+			} else if IsIdentContByte(b) {
+				if !wrote {
+					sb.AppendByte(AsciiLowerByte(b))
+					wrote = true
+					capNext = false
+				} else if capNext {
+					sb.AppendByte(AsciiUpperByte(b))
+					capNext = false
+				} else {
+					sb.AppendByte(AsciiLowerByte(b))
+				}
+			}
+			i += 1
+		}
+		let out = sb.Build()
+		if out.Len() == 0 { return "fn_" }
+		return SanitizeTsIdent(out)
+	}
+
 	let sb = StringBuilder.New()
-	var capNext = false
-	var wrote = false
 	var i = 0
 	for i < raw.Len() {
 		let b = raw.ByteAt(i)
-		if b == b'_' || b == b'-' {
-			if wrote {
-				capNext = true
-			}
-		} else if IsIdentContByte(b) {
-			if !wrote {
-				sb.AppendByte(AsciiLowerByte(b))
-				wrote = true
-				capNext = false
-			} else if capNext {
-				sb.AppendByte(AsciiUpperByte(b))
-				capNext = false
-			} else {
+		if i == 0 && b >= b'A' && b <= b'Z' {
+			sb.AppendByte(AsciiLowerByte(b))
+		} else if b >= b'A' && b <= b'Z' && i > 0 && raw.ByteAt(i - 1) >= b'A' && raw.ByteAt(i - 1) <= b'Z' {
+			let nextIsLower = i + 1 < raw.Len() && raw.ByteAt(i + 1) >= b'a' && raw.ByteAt(i + 1) <= b'z'
+			if nextIsLower {
 				sb.AppendByte(b)
+			} else {
+				sb.AppendByte(AsciiLowerByte(b))
 			}
+		} else {
+			sb.AppendByte(b)
 		}
 		i += 1
 	}
@@ -606,12 +631,25 @@ fun IsCStringPtrTypeStr(raw: String) -> Bool {
 	inner == "CChar"
 }
 
-fun IsLengthParamName(name: String) -> Bool {
+/// Returns `true` if `name` looks like a byte-buffer length parameter paired with `(ptr, len)`.
+/// Uses explicit exact names or underscore-delimited suffix word boundaries so words like
+/// `woolen` or `resize` are not misclassified as length parameters.
+pub fun IsLengthParamName(name: String) -> Bool {
 	let low = AsciiLower(name.Trim())
 	if low == "len" || low == "length" || low == "size" || low == "count" || low == "n" || low == "bytelen" || low == "nbytes" {
 		return true
 	}
-	low.EndsWith("_len") || low.EndsWith("_length") || low.EndsWith("_size") || low.EndsWith("_bytes") || low.EndsWith("len") || low.EndsWith("size")
+	if low.EndsWith("_len") || low.EndsWith("_length") || low.EndsWith("_size") || low.EndsWith("_bytes") {
+		return true
+	}
+	let trimmed = name.Trim()
+	if trimmed.Len() > 3 && trimmed.Slice(trimmed.Len() - 3, trimmed.Len()) == "Len" {
+		return true
+	}
+	if trimmed.Len() > 4 && trimmed.Slice(trimmed.Len() - 4, trimmed.Len()) == "Size" {
+		return true
+	}
+	false
 }
 
 fun LengthCTypeForLinType(raw: String) -> String {
