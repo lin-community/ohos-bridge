@@ -32,7 +32,7 @@ Add `ohos-bridge` to your `lin.toml`:
 
 ```toml
 [dependencies]
-ohos-bridge = "0.1.0"
+ohos_bridge = { pkg = "lin-community/ohos-bridge", version = "0.1.0" }
 ```
 
 ---
@@ -87,8 +87,8 @@ Register it in `lin.toml`:
 [[generators]]
 name = "ohos-bridge"
 phase = "sem"
-tool = "tools/ohos_gen.lin"
-output_dir = "ohos-har"
+entry = "tools/ohos_gen.lin"
+output = "ohos-har"
 ```
 
 Or use `ohos_bridge.RunCli()` / `ohos_bridge.RunGenerator()` with CLI flags or `LIN_OHOS_*` environment variables:
