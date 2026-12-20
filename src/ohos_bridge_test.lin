@@ -784,8 +784,9 @@ fun TestP0OhosNamingAndLengthParamRegressions(t: ^testing.Test) {
 	t.Equal(res.model.functions[0].params[1].typ.KindName(), "U64")
 
 	// RunInput with validation errors must not emit files
-	let outDir = ".lin/tmp/ohos_err_out"
-	let diagPath = ".lin/tmp/ohos_err_diag.txt"
+	let tmp = t.TempDir().Replace("\\", "/")
+	let outDir = tmp + "/ohos_err_out"
+	let diagPath = tmp + "/ohos_err_diag.txt"
 	let badFn = gen.FuncInfo{
 		owner: ""
 		traitName: ""
@@ -818,8 +819,25 @@ fun TestP0OhosNamingAndLengthParamRegressions(t: ^testing.Test) {
 	let out = BuildGenOutput(badSnap, Options.ForModule("bad_kit"))
 	t.Equal(out.files.Len(), 0)
 	t.Assert(out.diagnostics.Len() > 0)
-	_ = outDir
-	_ = diagPath
+
+	// Exercise the real RunInput path with a serialized snapshot carrying the same validation error
+	let badJson = "{\"schemaVersion\":1,\"projectDir\":\"bad_ohos\",\"modules\":[],\"structs\":[],\"enums\":[],\"functions\":[{\"owner\":\"\",\"traitName\":\"\",\"name\":\"BadStr\",\"modAlias\":\"\",\"file\":\"src/bad.lin\",\"line\":2,\"vis\":\"pub\",\"attrs\":[{\"name\":\"Export\",\"modAlias\":\"\",\"line\":1,\"args\":[{\"name\":\"\",\"value\":\"lin_bad_str\"}]}],\"typeParams\":[],\"params\":[{\"name\":\"s\",\"type\":\"String\",\"resolvedType\":\"String\",\"isVar\":false,\"isSelf\":false,\"isVariadic\":false}],\"retType\":\"Unit\",\"resolvedRetType\":\"Unit\"}]}"
+	let badInp = gen.GenInput{
+		phase: "sem"
+		projectDir: "."
+		outputDir: outDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: badJson
+		diagOutPath: diagPath
+	}
+	t.Equal(RunInput(badInp, Options.ForModule("bad_kit")), 1, "RunInput must fail validation with exit code 1")
+	t.Assert(!fs.Exists(outDir), "RunInput validation error must not create output directory")
+	t.Assert(!fs.Exists(outDir + "/bad_kit_napi.c"))
+	t.Assert(!fs.Exists(outDir + "/index.d.ts"))
+	t.Assert(!fs.Exists(outDir + "/BadKit.ets"))
+	t.Assert(!fs.Exists(outDir + "/oh-package.json5"))
+	t.Assert((fs.ReadText(diagPath).Ok() ?? "").Contains("error|src/bad.lin|2|"))
 }
 
 @Test
