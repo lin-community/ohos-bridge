@@ -82,30 +82,30 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		attrs: [MakeAttr("ReprC", []), MakeAttr("OhosExport", [MakeNamedArg("doc", "2D vector.")])]
 		typeParams: []
 		fields: [gen.FieldInfo{
-		name: "x"
-		line: 6
-		typ: "F64"
-		resolvedType: "F64"
-		vis: "pub"
-		isLet: true
-		attrs: []
-	}, gen.FieldInfo{
-		name: "y"
-		line: 7
-		typ: "F64"
-		resolvedType: "F64"
-		vis: "pub"
-		isLet: false
-		attrs: []
-	}, gen.FieldInfo{
-		name: "internalTag"
-		line: 8
-		typ: "I32"
-		resolvedType: "I32"
-		vis: "private"
-		isLet: false
-		attrs: [MakeAttr("OhosSkip", [])]
-	}]
+			name: "x"
+			line: 6
+			typ: "F64"
+			resolvedType: "F64"
+			vis: "pub"
+			isLet: true
+			attrs: []
+		}, gen.FieldInfo{
+			name: "y"
+			line: 7
+			typ: "F64"
+			resolvedType: "F64"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "internalTag"
+			line: 8
+			typ: "I32"
+			resolvedType: "I32"
+			vis: "private"
+			isLet: false
+			attrs: [MakeAttr("OhosSkip", [])]
+		}]
 	}
 
 	let fnAdd = gen.FuncInfo{
@@ -119,20 +119,20 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_add_numbers")]), MakeAttr("OhosExport", [MakeNamedArg("doc", "Adds two 32-bit integers.")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "a"
-		typ: "I32"
-		resolvedType: "I32"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}, gen.ParamInfo{
-		name: "b"
-		typ: "I32"
-		resolvedType: "I32"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "a"
+			typ: "I32"
+			resolvedType: "I32"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "b"
+			typ: "I32"
+			resolvedType: "I32"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "I32"
 		resolvedRetType: "I32"
 	}
@@ -148,27 +148,27 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakeNamedArg("symbol", "lin_checksum")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "data"
-		typ: "*U8"
-		resolvedType: "*U8"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}, gen.ParamInfo{
-		name: "data_len"
-		typ: "USize"
-		resolvedType: "USize"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}, gen.ParamInfo{
-		name: "seed"
-		typ: "I64"
-		resolvedType: "I64"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "data"
+			typ: "*U8"
+			resolvedType: "*U8"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "data_len"
+			typ: "USize"
+			resolvedType: "USize"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "seed"
+			typ: "I64"
+			resolvedType: "I64"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "I64"
 		resolvedRetType: "I64"
 	}
@@ -184,20 +184,20 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_greet")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "name"
-		typ: "*CChar"
-		resolvedType: "*CChar"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}, gen.ParamInfo{
-		name: "loud"
-		typ: "Bool"
-		resolvedType: "Bool"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "name"
+			typ: "*CChar"
+			resolvedType: "*CChar"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "loud"
+			typ: "Bool"
+			resolvedType: "Bool"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "*CChar"
 		resolvedRetType: "*CChar"
 	}
@@ -213,20 +213,20 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_scale_vec")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "v"
-		typ: "geom.Vec2"
-		resolvedType: "mod_geom_Vec2"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}, gen.ParamInfo{
-		name: "factor"
-		typ: "F64"
-		resolvedType: "F64"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "v"
+			typ: "geom.Vec2"
+			resolvedType: "mod_geom_Vec2"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "factor"
+			typ: "F64"
+			resolvedType: "F64"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "geom.Vec2"
 		resolvedRetType: "mod_geom_Vec2"
 	}
@@ -305,69 +305,69 @@ fun TestNapiCAndArkTsGoldenGeneration(t: ^testing.Test) {
 		packageVersion: "0.2.0"
 		linLibName: "calc_kit_lin"
 		structs: [OhosStruct{
-		name: "Point"
-		cName: "Point"
-		doc: "2D coordinate."
-		file: "src/lib.lin"
-		line: 3
-		fields: [OhosField{
-		name: "x"
-		cName: "x"
-		typ: .F64
-		isReadonly: true
-	}, OhosField{
-		name: "y"
-		cName: "y"
-		typ: .F64
-		isReadonly: false
-	}]
-	}]
+			name: "Point"
+			cName: "Point"
+			doc: "2D coordinate."
+			file: "src/lib.lin"
+			line: 3
+			fields: [OhosField{
+				name: "x"
+				cName: "x"
+				typ: .F64
+				isReadonly: true
+			}, OhosField{
+				name: "y"
+				cName: "y"
+				typ: .F64
+				isReadonly: false
+			}]
+		}]
 		functions: [OhosFunc{
-		jsName: "add"
-		cSymbol: "lin_add"
-		doc: "Adds two 32-bit integers."
-		file: "src/lib.lin"
-		line: 10
-		params: [OhosParam{ name: "a"; typ: .I32 }, OhosParam{ name: "b"; typ: .I32 }]
-		retType: .I32
-	}, OhosFunc{
-		jsName: "hashBytes"
-		cSymbol: "lin_hash_bytes"
-		doc: ""
-		file: "src/lib.lin"
-		line: 20
-		params: [OhosParam{
-		name: "buf"
-		typ: .Bytes
-		hasLenPair: true
-		lenCType: "size_t"
-	}, OhosParam{ name: "seed"; typ: .I64 }]
-		retType: .I64
-	}, OhosFunc{
-		jsName: "echoText"
-		cSymbol: "lin_echo_text"
-		doc: ""
-		file: "src/lib.lin"
-		line: 30
-		params: [OhosParam{ name: "text"; typ: .Utf8String }, OhosParam{ name: "upper"; typ: .Bool }]
-		retType: .Utf8String
-	}, OhosFunc{
-		jsName: "scalePoint"
-		cSymbol: "lin_scale_point"
-		doc: ""
-		file: "src/lib.lin"
-		line: 40
-		params: [OhosParam{ name: "pt"; typ: .Struct("Point") }, OhosParam{ name: "k"; typ: .F64 }]
-		retType: .Struct("Point")
-	}, OhosFunc{
-		jsName: "resetState"
-		cSymbol: "lin_reset_state"
-		doc: ""
-		file: "src/lib.lin"
-		line: 50
-		params: []
-		retType: .Void
-	}]
+			jsName: "add"
+			cSymbol: "lin_add"
+			doc: "Adds two 32-bit integers."
+			file: "src/lib.lin"
+			line: 10
+			params: [OhosParam{ name: "a"; typ: .I32 }, OhosParam{ name: "b"; typ: .I32 }]
+			retType: .I32
+		}, OhosFunc{
+			jsName: "hashBytes"
+			cSymbol: "lin_hash_bytes"
+			doc: ""
+			file: "src/lib.lin"
+			line: 20
+			params: [OhosParam{
+				name: "buf"
+				typ: .Bytes
+				hasLenPair: true
+				lenCType: "size_t"
+			}, OhosParam{ name: "seed"; typ: .I64 }]
+			retType: .I64
+		}, OhosFunc{
+			jsName: "echoText"
+			cSymbol: "lin_echo_text"
+			doc: ""
+			file: "src/lib.lin"
+			line: 30
+			params: [OhosParam{ name: "text"; typ: .Utf8String }, OhosParam{ name: "upper"; typ: .Bool }]
+			retType: .Utf8String
+		}, OhosFunc{
+			jsName: "scalePoint"
+			cSymbol: "lin_scale_point"
+			doc: ""
+			file: "src/lib.lin"
+			line: 40
+			params: [OhosParam{ name: "pt"; typ: .Struct("Point") }, OhosParam{ name: "k"; typ: .F64 }]
+			retType: .Struct("Point")
+		}, OhosFunc{
+			jsName: "resetState"
+			cSymbol: "lin_reset_state"
+			doc: ""
+			file: "src/lib.lin"
+			line: 50
+			params: []
+			retType: .Void
+		}]
 	}
 
 	let opts = Options.ForModule("calc_kit")
@@ -375,12 +375,7 @@ fun TestNapiCAndArkTsGoldenGeneration(t: ^testing.Test) {
 
 	// Layer 1: NAPI C golden assertions
 	t.Assert(napiC.Contains("#include \"napi/native_api.h\""))
-	t.Assert(napiC.Contains("""
-		typedef struct Point {
-		    double x;
-		    double y;
-		} Point;
-		"""))
+	t.Assert(napiC.Contains("typedef struct Point {\n    double x;\n    double y;\n} Point;"))
 	t.Assert(napiC.Contains("extern int32_t lin_add(int32_t a, int32_t b);"))
 	t.Assert(napiC.Contains("extern int64_t lin_hash_bytes(const uint8_t *buf, size_t buf_len, int64_t seed);"))
 	t.Assert(napiC.Contains("extern const char *lin_echo_text(const char *text, bool upper);"))
@@ -427,10 +422,7 @@ fun TestNapiCAndArkTsGoldenGeneration(t: ^testing.Test) {
 		  y: number;
 		}
 		"""))
-	t.Assert(dts.Contains("""
-		/** Adds two 32-bit integers. */
-		export function add(a: number, b: number): number;
-		"""))
+	t.Assert(dts.Contains("/** Adds two 32-bit integers. */\nexport function add(a: number, b: number): number;"))
 	t.Assert(dts.Contains("export function hashBytes(buf: ArrayBuffer | Uint8Array, seed: number): number;"))
 	t.Assert(dts.Contains("export function echoText(text: string, upper: boolean): string;"))
 	t.Assert(dts.Contains("export function scalePoint(pt: Point, k: number): Point;"))
@@ -488,14 +480,14 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 		attrs: [MakeAttr("OhosExport", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
-		name: "tags"
-		line: 5
-		typ: "List[String]"
-		resolvedType: "List[String]"
-		vis: "pub"
-		isLet: false
-		attrs: []
-	}]
+			name: "tags"
+			line: 5
+			typ: "List[String]"
+			resolvedType: "List[String]"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}]
 	}
 
 	let fnGcString = gen.FuncInfo{
@@ -509,13 +501,13 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("bad_string")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "s"
-		typ: "String"
-		resolvedType: "String"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "s"
+			typ: "String"
+			resolvedType: "String"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "I32 ! String"
 		resolvedRetType: "Result[I32,String]"
 	}
@@ -546,13 +538,13 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("maybe_val")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "v"
-		typ: "?I32"
-		resolvedType: "?I32"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "v"
+			typ: "?I32"
+			resolvedType: "?I32"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "Unit"
 		resolvedRetType: "Unit"
 	}
@@ -750,20 +742,20 @@ fun TestP0OhosNamingAndLengthParamRegressions(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_resize_buf")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "buf"
-		typ: "*U8"
-		resolvedType: "*U8"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}, gen.ParamInfo{
-		name: "resize"
-		typ: "USize"
-		resolvedType: "USize"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "buf"
+			typ: "*U8"
+			resolvedType: "*U8"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "resize"
+			typ: "USize"
+			resolvedType: "USize"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "Unit"
 		resolvedRetType: "Unit"
 	}
@@ -798,13 +790,13 @@ fun TestP0OhosNamingAndLengthParamRegressions(t: ^testing.Test) {
 		attrs: [MakeAttr("Export", [MakePosArg("lin_bad_str")])]
 		typeParams: []
 		params: [gen.ParamInfo{
-		name: "s"
-		typ: "String"
-		resolvedType: "String"
-		isVar: false
-		isSelf: false
-		isVariadic: false
-	}]
+			name: "s"
+			typ: "String"
+			resolvedType: "String"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
 		retType: "Unit"
 		resolvedRetType: "Unit"
 	}
@@ -908,32 +900,32 @@ fun BenchOhosBridgeCodegen(b: ^testing.Bench) {
 		packageVersion: "0.1.0"
 		linLibName: "bench_kit_lin"
 		structs: [OhosStruct{
-		name: "Point"
-		cName: "Point"
-		doc: "2D coordinate."
-		file: "src/lib.lin"
-		line: 3
-		fields: [OhosField{
-		name: "x"
-		cName: "x"
-		typ: .F64
-		isReadonly: true
-	}, OhosField{
-		name: "y"
-		cName: "y"
-		typ: .F64
-		isReadonly: false
-	}]
-	}]
+			name: "Point"
+			cName: "Point"
+			doc: "2D coordinate."
+			file: "src/lib.lin"
+			line: 3
+			fields: [OhosField{
+				name: "x"
+				cName: "x"
+				typ: .F64
+				isReadonly: true
+			}, OhosField{
+				name: "y"
+				cName: "y"
+				typ: .F64
+				isReadonly: false
+			}]
+		}]
 		functions: [OhosFunc{
-		jsName: "add"
-		cSymbol: "lin_add"
-		doc: "Adds two 32-bit integers."
-		file: "src/lib.lin"
-		line: 10
-		params: [OhosParam{ name: "a"; typ: .I32 }, OhosParam{ name: "b"; typ: .I32 }]
-		retType: .I32
-	}]
+			jsName: "add"
+			cSymbol: "lin_add"
+			doc: "Adds two 32-bit integers."
+			file: "src/lib.lin"
+			line: 10
+			params: [OhosParam{ name: "a"; typ: .I32 }, OhosParam{ name: "b"; typ: .I32 }]
+			retType: .I32
+		}]
 	}
 	let opts = Options.ForModule("bench_kit")
 	b.Iter(() => {
@@ -951,50 +943,50 @@ fun TestAllScalarWidthsHandlesStructStringsAndEmptyModule(t: ^testing.Test) {
 		packageVersion: "0.1.0"
 		linLibName: "full_types_lin"
 		structs: [OhosStruct{
-		name: "Config"
-		cName: "Config"
-		doc: "Native configuration."
-		file: "src/cfg.lin"
-		line: 2
-		fields: [OhosField{
-		name: "label"
-		cName: "label"
-		typ: .Utf8String
-		isReadonly: true
-	}, OhosField{
-		name: "flags"
-		cName: "flags"
-		typ: .U32
-		isReadonly: false
-	}, OhosField{
-		name: "ctx"
-		cName: "ctx"
-		typ: .Handle
-		isReadonly: false
-	}]
-	}]
+			name: "Config"
+			cName: "Config"
+			doc: "Native configuration."
+			file: "src/cfg.lin"
+			line: 2
+			fields: [OhosField{
+				name: "label"
+				cName: "label"
+				typ: .Utf8String
+				isReadonly: true
+			}, OhosField{
+				name: "flags"
+				cName: "flags"
+				typ: .U32
+				isReadonly: false
+			}, OhosField{
+				name: "ctx"
+				cName: "ctx"
+				typ: .Handle
+				isReadonly: false
+			}]
+		}]
 		functions: [OhosFunc{
-		jsName: "openSession"
-		cSymbol: "lin_open_session"
-		doc: ""
-		file: "src/cfg.lin"
-		line: 15
-		params: [OhosParam{ name: "cfg"; typ: .Struct("Config") }, OhosParam{
-		name: "raw"
-		typ: .Bytes
-		hasLenPair: false
-		lenCType: ""
-	}]
-		retType: .Handle
-	}, OhosFunc{
-		jsName: "mixScalars"
-		cSymbol: "lin_mix_scalars"
-		doc: ""
-		file: "src/cfg.lin"
-		line: 25
-		params: [OhosParam{ name: "a"; typ: .I8 }, OhosParam{ name: "b"; typ: .U16 }, OhosParam{ name: "c"; typ: .U64 }, OhosParam{ name: "d"; typ: .F32 }]
-		retType: .U32
-	}]
+			jsName: "openSession"
+			cSymbol: "lin_open_session"
+			doc: ""
+			file: "src/cfg.lin"
+			line: 15
+			params: [OhosParam{ name: "cfg"; typ: .Struct("Config") }, OhosParam{
+				name: "raw"
+				typ: .Bytes
+				hasLenPair: false
+				lenCType: ""
+			}]
+			retType: .Handle
+		}, OhosFunc{
+			jsName: "mixScalars"
+			cSymbol: "lin_mix_scalars"
+			doc: ""
+			file: "src/cfg.lin"
+			line: 25
+			params: [OhosParam{ name: "a"; typ: .I8 }, OhosParam{ name: "b"; typ: .U16 }, OhosParam{ name: "c"; typ: .U64 }, OhosParam{ name: "d"; typ: .F32 }]
+			retType: .U32
+		}]
 	}
 
 	let napi = GenerateNapiC(model, Options.ForModule("full_types"))
@@ -1158,4 +1150,1248 @@ fun TestE2ECrossCompileOhosTargetsSharedAndStatic(t: ^testing.Test) {
 	_ = fs.Remove(armAPath)
 	_ = fs.Remove(rvSoPath)
 	_ = fs.Remove(laSoPath)
+}
+
+fun FindSubstringPos(haystack: String, needle: String) -> I64 {
+	let hLen = haystack.Len()
+	let nLen = needle.Len()
+	if nLen == 0 { return 0 }
+	if nLen > hLen { return -1 }
+	var i = 0
+	for i <= hLen - nLen {
+		var matched = true
+		var j = 0
+		for j < nLen {
+			if haystack.ByteAt(i + j) != needle.ByteAt(j) {
+				matched = false
+				break
+			}
+			j += 1
+		}
+		if matched { return i }
+		i += 1
+	}
+	-1
+}
+
+@Test
+fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
+	// Outer names sort alphabetically before inner dependencies:
+	// Alpha -> Zeta, Beta -> Zeta, Top -> (Alpha, Beta), Middle (no deps), LinkedNode -> *LinkedNode (pointer, not cycle).
+	let stAlpha = gen.StructInfo{
+		name: "Alpha"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 10
+		vis: "pub"
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [gen.FieldInfo{
+			name: "z"
+			line: 11
+			typ: "Zeta"
+			resolvedType: "Zeta"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "code"
+			line: 12
+			typ: "I32"
+			resolvedType: "I32"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}]
+	}
+	let stBeta = gen.StructInfo{
+		name: "Beta"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 20
+		vis: "pub"
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [gen.FieldInfo{
+			name: "first"
+			line: 21
+			typ: "Zeta"
+			resolvedType: "Zeta"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "second"
+			line: 22
+			typ: "Zeta"
+			resolvedType: "Zeta"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}]
+	}
+	let stMiddle = gen.StructInfo{
+		name: "Middle"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 30
+		vis: "pub"
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [gen.FieldInfo{
+			name: "v"
+			line: 31
+			typ: "F64"
+			resolvedType: "F64"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}]
+	}
+	let stZeta = gen.StructInfo{
+		name: "Zeta"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 40
+		vis: "pub"
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [gen.FieldInfo{
+			name: "label"
+			line: 41
+			typ: "*CChar"
+			resolvedType: "*CChar"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "id"
+			line: 42
+			typ: "I32"
+			resolvedType: "I32"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}]
+	}
+	let stTop = gen.StructInfo{
+		name: "Top"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 50
+		vis: "pub"
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [gen.FieldInfo{
+			name: "a"
+			line: 51
+			typ: "Alpha"
+			resolvedType: "Alpha"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "b"
+			line: 52
+			typ: "Beta"
+			resolvedType: "Beta"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}]
+	}
+	let stLinked = gen.StructInfo{
+		name: "LinkedNode"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 60
+		vis: "pub"
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [gen.FieldInfo{
+			name: "val"
+			line: 61
+			typ: "I32"
+			resolvedType: "I32"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "next"
+			line: 62
+			typ: "*LinkedNode"
+			resolvedType: "*LinkedNode"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}]
+	}
+
+	let fnUseTop = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "UseTop"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 70
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("lin_use_top")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+			name: "top"
+			typ: "Top"
+			resolvedType: "Top"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
+		retType: "Top"
+		resolvedRetType: "Top"
+	}
+
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "topo_demo"
+		modules: []
+		structs: [stTop, stAlpha, stBeta, stMiddle, stZeta, stLinked]
+		enums: []
+		functions: [fnUseTop]
+	}
+	let opts = Options.ForModule("topo_kit")
+	let res = ExtractModel(snap, opts)
+	t.Assert(!res.HasErrors(), "valid nested structs + pointer self-ref must extract without error")
+
+	let ordered = TopoSortOhosStructs(res.model.structs)
+	t.Equal(ordered.Len(), 6)
+	// Ready initially: LinkedNode, Middle, Zeta (alphabetical tie-breaking).
+	// After Zeta: Alpha, Beta become ready (alphabetical). After Alpha & Beta: Top.
+	t.Equal(ordered[0].name, "LinkedNode")
+	t.Equal(ordered[1].name, "Middle")
+	t.Equal(ordered[2].name, "Zeta")
+	t.Equal(ordered[3].name, "Alpha")
+	t.Equal(ordered[4].name, "Beta")
+	t.Equal(ordered[5].name, "Top")
+
+	let napi = GenerateNapiC(res.model, opts)
+	let posZetaTypedef = FindSubstringPos(napi, "typedef struct Zeta {")
+	let posAlphaTypedef = FindSubstringPos(napi, "typedef struct Alpha {")
+	let posBetaTypedef = FindSubstringPos(napi, "typedef struct Beta {")
+	let posTopTypedef = FindSubstringPos(napi, "typedef struct Top {")
+	t.Assert(posZetaTypedef >= 0)
+	t.Assert(posAlphaTypedef > posZetaTypedef, "Zeta typedef must precede Alpha typedef")
+	t.Assert(posBetaTypedef > posZetaTypedef, "Zeta typedef must precede Beta typedef")
+	t.Assert(posTopTypedef > posAlphaTypedef, "Alpha typedef must precede Top typedef")
+	t.Assert(posTopTypedef > posBetaTypedef, "Beta typedef must precede Top typedef")
+
+	let posZetaFree = FindSubstringPos(napi, "static void ohos_free_Zeta(")
+	let posAlphaFree = FindSubstringPos(napi, "static void ohos_free_Alpha(")
+	let posTopFree = FindSubstringPos(napi, "static void ohos_free_Top(")
+	t.Assert(posZetaFree >= 0)
+	t.Assert(posAlphaFree > posZetaFree, "ohos_free_Zeta must precede ohos_free_Alpha")
+	t.Assert(posTopFree > posAlphaFree, "ohos_free_Alpha must precede ohos_free_Top")
+
+	let posZetaFrom = FindSubstringPos(napi, "static bool ohos_from_js_Zeta(")
+	let posAlphaFrom = FindSubstringPos(napi, "static bool ohos_from_js_Alpha(")
+	let posTopFrom = FindSubstringPos(napi, "static bool ohos_from_js_Top(")
+	t.Assert(posZetaFrom >= 0)
+	t.Assert(posAlphaFrom > posZetaFrom, "ohos_from_js_Zeta must precede ohos_from_js_Alpha")
+	t.Assert(posTopFrom > posAlphaFrom, "ohos_from_js_Alpha must precede ohos_from_js_Top")
+
+	// Determinism check under reversed snapshot input order
+	let snapRev = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "topo_demo"
+		modules: []
+		structs: [stLinked, stZeta, stMiddle, stBeta, stAlpha, stTop]
+		enums: []
+		functions: [fnUseTop]
+	}
+	let resRev = ExtractModel(snapRev, opts)
+	t.Equal(GenerateNapiC(resRev.model, opts), napi)
+
+	// Direct self-cycle must be rejected cleanly
+	let selfLoopSnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "cycle_self"
+		modules: []
+		structs: [gen.StructInfo{
+			name: "SelfLoop"
+			modAlias: ""
+			file: "src/cyc.lin"
+			line: 3
+			vis: "pub"
+			attrs: [MakeAttr("ReprC", [])]
+			typeParams: []
+			fields: [gen.FieldInfo{
+				name: "next"
+				line: 4
+				typ: "SelfLoop"
+				resolvedType: "SelfLoop"
+				vis: "pub"
+				isLet: false
+				attrs: []
+			}]
+		}]
+		enums: []
+		functions: []
+	}
+	let selfOut = BuildGenOutput(selfLoopSnap, opts)
+	t.Equal(selfOut.files.Len(), 0)
+	t.Assert(selfOut.diagnostics.Len() >= 1)
+	t.Assert(selfOut.diagnostics[0].message.Contains("cyclic by-value struct dependency"))
+
+	// Mutual 2-cycle must be rejected cleanly
+	let mutualSnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "cycle_mutual"
+		modules: []
+		structs: [gen.StructInfo{
+			name: "CycleA"
+			modAlias: ""
+			file: "src/cyc.lin"
+			line: 10
+			vis: "pub"
+			attrs: [MakeAttr("ReprC", [])]
+			typeParams: []
+			fields: [gen.FieldInfo{
+				name: "b"
+				line: 11
+				typ: "CycleB"
+				resolvedType: "CycleB"
+				vis: "pub"
+				isLet: false
+				attrs: []
+			}]
+		}, gen.StructInfo{
+			name: "CycleB"
+			modAlias: ""
+			file: "src/cyc.lin"
+			line: 15
+			vis: "pub"
+			attrs: [MakeAttr("ReprC", [])]
+			typeParams: []
+			fields: [gen.FieldInfo{
+				name: "a"
+				line: 16
+				typ: "CycleA"
+				resolvedType: "CycleA"
+				vis: "pub"
+				isLet: false
+				attrs: []
+			}]
+		}]
+		enums: []
+		functions: []
+	}
+	let mutualOut = BuildGenOutput(mutualSnap, opts)
+	t.Equal(mutualOut.files.Len(), 0)
+	t.Equal(mutualOut.diagnostics.Len(), 2)
+	t.Assert(mutualOut.diagnostics[0].message.Contains("cyclic by-value struct dependency"))
+	t.Assert(mutualOut.diagnostics[1].message.Contains("cyclic by-value struct dependency"))
+}
+
+@Test
+fun TestRecursiveStructUtf8CleanupAndCycleSafety(t: ^testing.Test) {
+	let stZeta = OhosStruct{
+		name: "Zeta"
+		cName: "Zeta"
+		doc: ""
+		file: "src/str.lin"
+		line: 1
+		fields: [OhosField{
+			name: "label"
+			cName: "label"
+			typ: .Utf8String
+			isReadonly: false
+		}, OhosField{
+			name: "tag"
+			cName: "tag"
+			typ: .I32
+			isReadonly: false
+		}]
+	}
+	let stPure = OhosStruct{
+		name: "PureBox"
+		cName: "PureBox"
+		doc: ""
+		file: "src/str.lin"
+		line: 5
+		fields: [OhosField{
+			name: "id"
+			cName: "id"
+			typ: .I32
+			isReadonly: false
+		}]
+	}
+	let stAlpha = OhosStruct{
+		name: "Alpha"
+		cName: "Alpha"
+		doc: ""
+		file: "src/str.lin"
+		line: 10
+		fields: [OhosField{
+			name: "title"
+			cName: "title"
+			typ: .Utf8String
+			isReadonly: false
+		}, OhosField{
+			name: "z1"
+			cName: "z1"
+			typ: .Struct("Zeta")
+			isReadonly: false
+		}, OhosField{
+			name: "z2"
+			cName: "z2"
+			typ: .Struct("Zeta")
+			isReadonly: false
+		}, OhosField{
+			name: "count"
+			cName: "count"
+			typ: .I32
+			isReadonly: false
+		}]
+	}
+	// Envelope has NO direct Utf8String field — only nested via Alpha -> Zeta.
+	let stEnvelope = OhosStruct{
+		name: "Envelope"
+		cName: "Envelope"
+		doc: ""
+		file: "src/str.lin"
+		line: 20
+		fields: [OhosField{
+			name: "box"
+			cName: "box"
+			typ: .Struct("PureBox")
+			isReadonly: false
+		}, OhosField{
+			name: "alpha"
+			cName: "alpha"
+			typ: .Struct("Alpha")
+			isReadonly: false
+		}]
+	}
+
+	let model = BridgeModel{
+		moduleName: "utf8_nested"
+		wrapperClassName: "Utf8Nested"
+		packageName: "libutf8_nested.so"
+		packageVersion: "0.1.0"
+		linLibName: "utf8_nested_lin"
+		structs: [stAlpha, stEnvelope, stPure, stZeta]
+		functions: [OhosFunc{
+			jsName: "consumeEnvelope"
+			cSymbol: "lin_consume_envelope"
+			doc: ""
+			file: "src/str.lin"
+			line: 30
+			params: [OhosParam{ name: "env"; typ: .Struct("Envelope") }]
+			retType: .I32
+		}]
+	}
+
+	t.Assert(StructHasUtf8Field(model, stZeta))
+	t.Assert(StructHasUtf8Field(model, stAlpha))
+	t.Assert(StructHasUtf8Field(model, stEnvelope), "Envelope must recursively detect nested UTF-8 field")
+	t.Assert(!StructHasUtf8Field(model, stPure))
+	t.Assert(ModelUsesUtf8Input(model))
+	t.Assert(FuncNeedsCleanup(model, model.functions[0]))
+
+	let napi = GenerateNapiC(model, Options.ForModule("utf8_nested"))
+	t.Assert(!napi.Contains("ohos_free_PureBox"))
+	t.Assert(napi.Contains("ohos_free_Zeta(&val->z1);"))
+	t.Assert(napi.Contains("ohos_free_Zeta(&val->z2);"))
+	t.Assert(napi.Contains("ohos_free_Alpha(&val->alpha);"))
+	t.Assert(napi.Contains("ohos_free_Envelope(out); return false;"))
+	t.Assert(napi.Contains("ohos_free_Alpha(out); return false;"))
+	t.Assert(napi.Contains("ohos_free_Envelope(&arg_0);"))
+	t.Assert(napi.Contains("goto cleanup;"))
+
+	// Visited-set cycle guard: hand-constructed cyclic model must not infinite-recurse
+	let cycA = OhosStruct{
+		name: "CycA"
+		cName: "CycA"
+		doc: ""
+		file: "src/c.lin"
+		line: 1
+		fields: [OhosField{
+			name: "b"
+			cName: "b"
+			typ: .Struct("CycB")
+			isReadonly: false
+		}]
+	}
+	let cycB = OhosStruct{
+		name: "CycB"
+		cName: "CycB"
+		doc: ""
+		file: "src/c.lin"
+		line: 2
+		fields: [OhosField{
+			name: "a"
+			cName: "a"
+			typ: .Struct("CycA")
+			isReadonly: false
+		}, OhosField{
+			name: "s"
+			cName: "s"
+			typ: .Utf8String
+			isReadonly: false
+		}]
+	}
+	let cycModel = BridgeModel{
+		moduleName: "cyc_guard"
+		wrapperClassName: "CycGuard"
+		packageName: "libcyc_guard.so"
+		packageVersion: "0.1.0"
+		linLibName: "cyc_guard_lin"
+		structs: [cycA, cycB]
+		functions: []
+	}
+	t.Assert(StructHasUtf8Field(cycModel, cycA))
+	t.Equal(TopoSortOhosStructs(cycModel.structs).Len(), 2)
+}
+
+@Test
+fun TestRawPointerAlwaysUsesBigInt(t: ^testing.Test) {
+	let stHandleBox = gen.StructInfo{
+		name: "HandleBox"
+		modAlias: ""
+		file: "src/ptr.lin"
+		line: 2
+		vis: "pub"
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [gen.FieldInfo{
+			name: "ctx"
+			line: 3
+			typ: "*CVoid"
+			resolvedType: "*CVoid"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "raw"
+			line: 4
+			typ: "*U8"
+			resolvedType: "*U8"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}, gen.FieldInfo{
+			name: "seq"
+			line: 5
+			typ: "I64"
+			resolvedType: "I64"
+			vis: "pub"
+			isLet: false
+			attrs: []
+		}]
+	}
+
+	let fnTouchPtr = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "TouchPtr"
+		modAlias: ""
+		file: "src/ptr.lin"
+		line: 12
+		vis: "pub"
+		attrs: [MakeAttr("Export", [MakePosArg("lin_touch_ptr")])]
+		typeParams: []
+		params: [gen.ParamInfo{
+			name: "ctx"
+			typ: "*CVoid"
+			resolvedType: "*CVoid"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "offset"
+			typ: "I64"
+			resolvedType: "I64"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}, gen.ParamInfo{
+			name: "box"
+			typ: "HandleBox"
+			resolvedType: "HandleBox"
+			isVar: false
+			isSelf: false
+			isVariadic: false
+		}]
+		retType: "*CVoid"
+		resolvedRetType: "*CVoid"
+	}
+
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "ptr_demo"
+		modules: []
+		structs: [stHandleBox]
+		enums: []
+		functions: [fnTouchPtr]
+	}
+
+	// Default options: i64AsBigInt == false, yet raw pointers MUST STILL use BigInt!
+	let defaultOpts = Options.ForModule("ptr_kit")
+	t.Assert(!defaultOpts.i64AsBigInt)
+	let res = ExtractModel(snap, defaultOpts)
+	t.Assert(!res.HasErrors())
+
+	let dts = GenerateIndexDts(res.model, defaultOpts)
+	t.Assert(dts.Contains("  ctx: bigint;\n"))
+	t.Assert(dts.Contains("  raw: bigint;\n"))
+	t.Assert(dts.Contains("  seq: number;\n"))
+	t.Assert(dts.Contains("export function touchPtr(ctx: bigint, offset: number, box: HandleBox): bigint;"))
+
+	let ets = GenerateArkTsWrapper(res.model, defaultOpts)
+	t.Assert(ets.Contains("export function touchPtr(ctx: bigint, offset: number, box: HandleBox): bigint {"))
+
+	let napi = GenerateNapiC(res.model, defaultOpts)
+	t.Assert(napi.Contains("napi_get_value_bigint_uint64(env, argv[0], &_ptr, &_lossless) != napi_ok || !_lossless"))
+	t.Assert(napi.Contains("napi_create_bigint_uint64(env, (uint64_t)(uintptr_t)(native_ret), &(result))"))
+	t.Assert(napi.Contains("napi_create_bigint_uint64(env, (uint64_t)(uintptr_t)(val.ctx), &(_fval))"))
+	t.Assert(napi.Contains("napi_get_value_int64(env, argv[1], &(arg_1))"))
+	t.Assert(!napi.Contains("expected numeric handle"))
+	t.Assert(!napi.Contains("(int64_t)(uintptr_t)"))
+}
+
+@Test
+fun TestGeneratedNapiCCompilesAndExecutesWithStub(t: ^testing.Test) {
+	let tmpDir = t.TempDir().Replace("\\", "/")
+	let napiDir = tmpDir + "/napi"
+	match fs.EnsureDir(napiDir) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to create napi stub dir")
+	}
+
+	// Minimal OpenHarmony napi/native_api.h stub for C11 compilation & runtime execution verification
+	let nativeApiH = """
+		#ifndef OHOS_TEST_NATIVE_API_H
+		#define OHOS_TEST_NATIVE_API_H
+
+		#include <stdbool.h>
+		#include <stddef.h>
+		#include <stdint.h>
+
+		typedef struct napi_env__ *napi_env;
+		typedef struct napi_value__ *napi_value;
+		typedef struct napi_callback_info__ *napi_callback_info;
+
+		typedef enum {
+		    napi_ok = 0,
+		    napi_invalid_arg = 1,
+		    napi_generic_failure = 2
+		} napi_status;
+
+		typedef enum {
+		    napi_undefined = 0,
+		    napi_null = 1,
+		    napi_boolean = 2,
+		    napi_number = 3,
+		    napi_string = 4,
+		    napi_symbol = 5,
+		    napi_object = 6,
+		    napi_function = 7,
+		    napi_external = 8,
+		    napi_bigint = 9
+		} napi_valuetype;
+
+		typedef enum {
+		    napi_int8_array = 0,
+		    napi_uint8_array = 1,
+		    napi_uint8_clamped_array = 2,
+		    napi_int16_array = 3,
+		    napi_uint16_array = 4,
+		    napi_int32_array = 5,
+		    napi_uint32_array = 6,
+		    napi_float32_array = 7,
+		    napi_float64_array = 8,
+		    napi_bigint64_array = 9,
+		    napi_biguint64_array = 10
+		} napi_typedarray_type;
+
+		typedef enum {
+		    napi_default = 0
+		} napi_property_attributes;
+
+		#define NAPI_AUTO_LENGTH ((size_t)-1)
+
+		typedef napi_value (*napi_callback)(napi_env env, napi_callback_info info);
+
+		typedef struct {
+		    const char *utf8name;
+		    napi_value name;
+		    napi_callback method;
+		    napi_callback getter;
+		    napi_callback setter;
+		    napi_value value;
+		    napi_property_attributes attributes;
+		    void *data;
+		} napi_property_descriptor;
+
+		typedef struct {
+		    int nm_version;
+		    unsigned int nm_flags;
+		    const char *nm_filename;
+		    napi_value (*nm_register_func)(napi_env env, napi_value exports);
+		    const char *nm_modname;
+		    void *nm_priv;
+		    void *reserved[4];
+		} napi_module;
+
+		napi_status napi_typeof(napi_env env, napi_value value, napi_valuetype *result);
+		napi_status napi_throw_error(napi_env env, const char *code, const char *msg);
+		napi_status napi_get_undefined(napi_env env, napi_value *result);
+		napi_status napi_get_boolean(napi_env env, bool value, napi_value *result);
+		napi_status napi_get_value_bool(napi_env env, napi_value value, bool *result);
+		napi_status napi_get_value_int32(napi_env env, napi_value value, int32_t *result);
+		napi_status napi_get_value_uint32(napi_env env, napi_value value, uint32_t *result);
+		napi_status napi_get_value_int64(napi_env env, napi_value value, int64_t *result);
+		napi_status napi_get_value_double(napi_env env, napi_value value, double *result);
+		napi_status napi_get_value_string_utf8(napi_env env, napi_value value, char *buf, size_t bufsize, size_t *result);
+		napi_status napi_get_value_bigint_int64(napi_env env, napi_value value, int64_t *result, bool *lossless);
+		napi_status napi_get_value_bigint_uint64(napi_env env, napi_value value, uint64_t *result, bool *lossless);
+		napi_status napi_create_int32(napi_env env, int32_t value, napi_value *result);
+		napi_status napi_create_uint32(napi_env env, uint32_t value, napi_value *result);
+		napi_status napi_create_int64(napi_env env, int64_t value, napi_value *result);
+		napi_status napi_create_double(napi_env env, double value, napi_value *result);
+		napi_status napi_create_string_utf8(napi_env env, const char *str, size_t length, napi_value *result);
+		napi_status napi_create_bigint_int64(napi_env env, int64_t value, napi_value *result);
+		napi_status napi_create_bigint_uint64(napi_env env, uint64_t value, napi_value *result);
+		napi_status napi_create_object(napi_env env, napi_value *result);
+		napi_status napi_get_named_property(napi_env env, napi_value object, const char *utf8name, napi_value *result);
+		napi_status napi_set_named_property(napi_env env, napi_value object, const char *utf8name, napi_value value);
+		napi_status napi_is_arraybuffer(napi_env env, napi_value value, bool *result);
+		napi_status napi_get_arraybuffer_info(napi_env env, napi_value arraybuffer, void **data, size_t *byte_length);
+		napi_status napi_is_typedarray(napi_env env, napi_value value, bool *result);
+		napi_status napi_get_typedarray_info(napi_env env, napi_value typedarray, napi_typedarray_type *type, size_t *length, void **data, napi_value *arraybuffer, size_t *byte_offset);
+		napi_status napi_get_cb_info(napi_env env, napi_callback_info cbinfo, size_t *argc, napi_value *argv, napi_value *this_arg, void **data);
+		napi_status napi_define_properties(napi_env env, napi_value object, size_t property_count, const napi_property_descriptor *properties);
+		void napi_module_register(napi_module *mod);
+
+		#endif
+		"""
+
+	match fs.WriteText(napiDir + "/native_api.h", nativeApiH) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to write napi/native_api.h stub")
+	}
+
+	// Build a model exercising all three P0 fixes together:
+	// 1. Alpha embeds Zeta by value (Alpha < Zeta alphabetically), Envelope embeds Alpha.
+	// 2. Envelope has NO direct Utf8String field; Alpha and Zeta have Utf8String fields.
+	// 3. roundTripHandle passes & returns a 64-bit void* handle (default i64AsBigInt = false).
+	let model = BridgeModel{
+		moduleName: "nested_kit"
+		wrapperClassName: "NestedKit"
+		packageName: "libnested_kit.so"
+		packageVersion: "0.1.0"
+		linLibName: "nested_kit_lin"
+		structs: [OhosStruct{
+			name: "Alpha"
+			cName: "Alpha"
+			doc: ""
+			file: "src/n.lin"
+			line: 1
+			fields: [OhosField{
+				name: "title"
+				cName: "title"
+				typ: .Utf8String
+				isReadonly: false
+			}, OhosField{
+				name: "z1"
+				cName: "z1"
+				typ: .Struct("Zeta")
+				isReadonly: false
+			}, OhosField{
+				name: "z2"
+				cName: "z2"
+				typ: .Struct("Zeta")
+				isReadonly: false
+			}, OhosField{
+				name: "count"
+				cName: "count"
+				typ: .I32
+				isReadonly: false
+			}]
+		}, OhosStruct{
+			name: "Envelope"
+			cName: "Envelope"
+			doc: ""
+			file: "src/n.lin"
+			line: 10
+			fields: [OhosField{
+				name: "alpha"
+				cName: "alpha"
+				typ: .Struct("Alpha")
+				isReadonly: false
+			}, OhosField{
+				name: "handle"
+				cName: "handle"
+				typ: .Handle
+				isReadonly: false
+			}]
+		}, OhosStruct{
+			name: "Zeta"
+			cName: "Zeta"
+			doc: ""
+			file: "src/n.lin"
+			line: 20
+			fields: [OhosField{
+				name: "label"
+				cName: "label"
+				typ: .Utf8String
+				isReadonly: false
+			}, OhosField{
+				name: "code"
+				cName: "code"
+				typ: .I32
+				isReadonly: false
+			}]
+		}]
+		functions: [OhosFunc{
+			jsName: "consumeEnvelope"
+			cSymbol: "lin_consume_envelope"
+			doc: ""
+			file: "src/n.lin"
+			line: 30
+			params: [OhosParam{ name: "env"; typ: .Struct("Envelope") }]
+			retType: .I32
+		}, OhosFunc{
+			jsName: "roundTripHandle"
+			cSymbol: "lin_round_trip_handle"
+			doc: ""
+			file: "src/n.lin"
+			line: 40
+			params: [OhosParam{ name: "ptr"; typ: .Handle }]
+			retType: .Handle
+		}]
+	}
+
+	let napiC = GenerateNapiC(model, Options.ForModule("nested_kit"))
+	let cPath = tmpDir + "/nested_kit_napi.c"
+	let oPath = tmpDir + "/nested_kit_napi.o"
+	match fs.WriteText(cPath, napiC) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to write generated nested_kit_napi.c")
+	}
+
+	// Step 1: Compile standalone unmodified generated C with strict C11 -Wall -Wextra -Werror
+	var ccObj = process.Command.New("cc")
+	ccObj.Arg("-std=c11")
+	ccObj.Arg("-Wall")
+	ccObj.Arg("-Wextra")
+	ccObj.Arg("-Werror")
+	ccObj.Arg("-I" + tmpDir)
+	ccObj.Arg("-c")
+	ccObj.Arg(cPath)
+	ccObj.Arg("-o")
+	ccObj.Arg(oPath)
+	match ccObj.Output() {
+		.Ok(out) => {
+			t.Assert(out.Success(), "strict C11 compile of generated NAPI C failed:\n" + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute cc: " + e.message)
+	}
+
+	// Step 2: Compile & run a C driver that verifies runtime leak-free nested UTF-8 cleanup
+	// (both normal & partial-unmarshal failure paths) and lossless 64-bit pointer BigInt round-trip.
+	let driverC = """
+		#include <assert.h>
+		#include <stdbool.h>
+		#include <stddef.h>
+		#include <stdint.h>
+		#include <stdio.h>
+		#include <stdlib.h>
+		#include <string.h>
+
+		#define MAX_TRACKED 256
+		static void *g_live_ptrs[MAX_TRACKED];
+		static int g_live_allocs = 0;
+		static int g_total_allocs = 0;
+		static int g_double_frees = 0;
+
+		static void *test_malloc(size_t n) {
+		    void *p = malloc(n);
+		    assert(p != NULL);
+		    for (int i = 0; i < MAX_TRACKED; i++) {
+		        if (g_live_ptrs[i] == NULL) {
+		            g_live_ptrs[i] = p;
+		            g_live_allocs++;
+		            g_total_allocs++;
+		            return p;
+		        }
+		    }
+		    assert(0 && "tracking table overflow");
+		    return p;
+		}
+
+		static void test_free(void *p) {
+		    if (p == NULL) {
+		        return;
+		    }
+		    for (int i = 0; i < MAX_TRACKED; i++) {
+		        if (g_live_ptrs[i] == p) {
+		            g_live_ptrs[i] = NULL;
+		            g_live_allocs--;
+		            free(p);
+		            return;
+		        }
+		    }
+		    g_double_frees++;
+		}
+
+		#define malloc(n) test_malloc(n)
+		#define free(p) test_free(p)
+
+		#include "nested_kit_napi.c"
+
+		#undef malloc
+		#undef free
+
+		typedef struct FakeProp {
+		    const char *name;
+		    napi_value val;
+		} FakeProp;
+
+		struct napi_value__ {
+		    napi_valuetype type;
+		    int32_t i32;
+		    uint64_t u64;
+		    bool lossless;
+		    const char *str;
+		    FakeProp props[8];
+		    int prop_count;
+		};
+
+		struct napi_callback_info__ {
+		    size_t argc;
+		    napi_value argv[4];
+		};
+
+		struct napi_env__ {
+		    int error_count;
+		    const char *last_err_code;
+		    const char *last_err_msg;
+		};
+
+		static struct napi_value__ g_pool[64];
+		static int g_pool_used = 0;
+
+		static napi_value alloc_val(napi_valuetype ty) {
+		    assert(g_pool_used < 64);
+		    napi_value v = &g_pool[g_pool_used++];
+		    memset(v, 0, sizeof(*v));
+		    v->type = ty;
+		    v->lossless = true;
+		    return v;
+		}
+
+		static napi_value mk_str(const char *s) {
+		    napi_value v = alloc_val(napi_string);
+		    v->str = s;
+		    return v;
+		}
+
+		static napi_value mk_i32(int32_t x) {
+		    napi_value v = alloc_val(napi_number);
+		    v->i32 = x;
+		    return v;
+		}
+
+		static napi_value mk_bigint(uint64_t u, bool lossless) {
+		    napi_value v = alloc_val(napi_bigint);
+		    v->u64 = u;
+		    v->lossless = lossless;
+		    return v;
+		}
+
+		static napi_value mk_obj(void) {
+		    return alloc_val(napi_object);
+		}
+
+		static void obj_set(napi_value obj, const char *k, napi_value val) {
+		    assert(obj->prop_count < 8);
+		    obj->props[obj->prop_count].name = k;
+		    obj->props[obj->prop_count].val = val;
+		    obj->prop_count++;
+		}
+
+		napi_status napi_typeof(napi_env env, napi_value value, napi_valuetype *result) {
+		    (void)env;
+		    if (!value || !result) return napi_invalid_arg;
+		    *result = value->type;
+		    return napi_ok;
+		}
+
+		napi_status napi_throw_error(napi_env env, const char *code, const char *msg) {
+		    env->error_count++;
+		    env->last_err_code = code;
+		    env->last_err_msg = msg;
+		    return napi_ok;
+		}
+
+		napi_status napi_get_value_int32(napi_env env, napi_value value, int32_t *result) {
+		    (void)env;
+		    if (!value || value->type != napi_number) return napi_invalid_arg;
+		    *result = value->i32;
+		    return napi_ok;
+		}
+
+		napi_status napi_create_int32(napi_env env, int32_t value, napi_value *result) {
+		    (void)env;
+		    *result = mk_i32(value);
+		    return napi_ok;
+		}
+
+		napi_status napi_get_value_string_utf8(napi_env env, napi_value value, char *buf, size_t bufsize, size_t *result) {
+		    (void)env;
+		    if (!value || value->type != napi_string) return napi_invalid_arg;
+		    size_t len = strlen(value->str);
+		    if (buf == NULL) {
+		        *result = len;
+		        return napi_ok;
+		    }
+		    size_t n = (bufsize > 0 && len >= bufsize) ? (bufsize - 1) : len;
+		    memcpy(buf, value->str, n);
+		    buf[n] = 0;
+		    *result = n;
+		    return napi_ok;
+		}
+
+		napi_status napi_create_string_utf8(napi_env env, const char *str, size_t length, napi_value *result) {
+		    (void)env;
+		    (void)length;
+		    *result = mk_str(str);
+		    return napi_ok;
+		}
+
+		napi_status napi_get_value_bigint_uint64(napi_env env, napi_value value, uint64_t *result, bool *lossless) {
+		    (void)env;
+		    if (!value || value->type != napi_bigint) return napi_invalid_arg;
+		    *result = value->u64;
+		    *lossless = value->lossless;
+		    return napi_ok;
+		}
+
+		napi_status napi_create_bigint_uint64(napi_env env, uint64_t value, napi_value *result) {
+		    (void)env;
+		    *result = mk_bigint(value, true);
+		    return napi_ok;
+		}
+
+		napi_status napi_create_object(napi_env env, napi_value *result) {
+		    (void)env;
+		    *result = mk_obj();
+		    return napi_ok;
+		}
+
+		napi_status napi_get_named_property(napi_env env, napi_value object, const char *utf8name, napi_value *result) {
+		    (void)env;
+		    if (!object || object->type != napi_object) return napi_invalid_arg;
+		    for (int i = 0; i < object->prop_count; i++) {
+		        if (strcmp(object->props[i].name, utf8name) == 0) {
+		            *result = object->props[i].val;
+		            return napi_ok;
+		        }
+		    }
+		    return napi_generic_failure;
+		}
+
+		napi_status napi_set_named_property(napi_env env, napi_value object, const char *utf8name, napi_value value) {
+		    (void)env;
+		    obj_set(object, utf8name, value);
+		    return napi_ok;
+		}
+
+		napi_status napi_get_cb_info(napi_env env, napi_callback_info cbinfo, size_t *argc, napi_value *argv, napi_value *this_arg, void **data) {
+		    (void)env;
+		    (void)this_arg;
+		    (void)data;
+		    size_t n = cbinfo->argc;
+		    if (argv && *argc < n) n = *argc;
+		    for (size_t i = 0; i < n; i++) {
+		        argv[i] = cbinfo->argv[i];
+		    }
+		    *argc = cbinfo->argc;
+		    return napi_ok;
+		}
+
+		static napi_property_descriptor g_exported[8];
+		static size_t g_exported_count = 0;
+
+		napi_status napi_define_properties(napi_env env, napi_value object, size_t property_count, const napi_property_descriptor *properties) {
+		    (void)env;
+		    (void)object;
+		    assert(property_count <= 8);
+		    for (size_t i = 0; i < property_count; i++) {
+		        g_exported[i] = properties[i];
+		    }
+		    g_exported_count = property_count;
+		    return napi_ok;
+		}
+
+		static napi_module *g_registered_mod = NULL;
+		void napi_module_register(napi_module *mod) {
+		    g_registered_mod = mod;
+		}
+
+		// Native Lin @Export stub implementations verified by the driver
+		static int g_seen_envelope_calls = 0;
+		static uintptr_t g_seen_handle = 0;
+
+		int32_t lin_consume_envelope(Envelope e) {
+		    g_seen_envelope_calls++;
+		    assert(strcmp(e.alpha.title, "outer-title") == 0);
+		    assert(strcmp(e.alpha.z1.label, "zeta-one") == 0);
+		    assert(e.alpha.z1.code == 11);
+		    assert(strcmp(e.alpha.z2.label, "zeta-two") == 0);
+		    assert(e.alpha.z2.code == 22);
+		    assert(e.alpha.count == 99);
+		    assert((uintptr_t)e.handle == (uintptr_t)0xFFFF800012345679ULL);
+		    return e.alpha.z1.code + e.alpha.z2.code + e.alpha.count;
+		}
+
+		void *lin_round_trip_handle(void *ptr) {
+		    g_seen_handle = (uintptr_t)ptr;
+		    return (void *)(uintptr_t)0xDEADBEEFCAFEBABFULL;
+		}
+
+		static napi_callback find_cb(const char *name) {
+		    for (size_t i = 0; i < g_exported_count; i++) {
+		        if (strcmp(g_exported[i].utf8name, name) == 0) {
+		            return g_exported[i].method;
+		        }
+		    }
+		    return NULL;
+		}
+
+		int main(void) {
+		    assert(g_registered_mod != NULL);
+		    struct napi_env__ env;
+		    memset(&env, 0, sizeof(env));
+		    napi_value exports = mk_obj();
+		    assert(g_registered_mod->nm_register_func(&env, exports) == exports);
+
+		    napi_callback cb_consume = find_cb("consumeEnvelope");
+		    napi_callback cb_handle = find_cb("roundTripHandle");
+		    assert(cb_consume != NULL);
+		    assert(cb_handle != NULL);
+
+		    // Case 1: Full valid nested Envelope -> verifies recursive free with 0 leaks & 0 double-frees
+		    napi_value z1 = mk_obj();
+		    obj_set(z1, "label", mk_str("zeta-one"));
+		    obj_set(z1, "code", mk_i32(11));
+
+		    napi_value z2 = mk_obj();
+		    obj_set(z2, "label", mk_str("zeta-two"));
+		    obj_set(z2, "code", mk_i32(22));
+
+		    napi_value alpha = mk_obj();
+		    obj_set(alpha, "title", mk_str("outer-title"));
+		    obj_set(alpha, "z1", z1);
+		    obj_set(alpha, "z2", z2);
+		    obj_set(alpha, "count", mk_i32(99));
+
+		    napi_value env_obj = mk_obj();
+		    obj_set(env_obj, "alpha", alpha);
+		    obj_set(env_obj, "handle", mk_bigint(0xFFFF800012345679ULL, true));
+
+		    struct napi_callback_info__ info1 = { 1, { env_obj, NULL, NULL, NULL } };
+		    napi_value res1 = cb_consume(&env, &info1);
+		    assert(res1 != NULL && res1->type == napi_number && res1->i32 == 132);
+		    assert(g_seen_envelope_calls == 1);
+		    assert(g_total_allocs == 3);
+		    assert(g_live_allocs == 0);
+		    assert(g_double_frees == 0);
+		    assert(env.error_count == 0);
+
+		    // Case 2: Partial unmarshal failure inside nested z2.code after title, z1.label, z2.label were malloc'd
+		    napi_value bad_z2 = mk_obj();
+		    obj_set(bad_z2, "label", mk_str("zeta-two-partial"));
+		    obj_set(bad_z2, "code", mk_str("not-a-number"));
+
+		    napi_value bad_alpha = mk_obj();
+		    obj_set(bad_alpha, "title", mk_str("outer-partial"));
+		    obj_set(bad_alpha, "z1", z1);
+		    obj_set(bad_alpha, "z2", bad_z2);
+		    obj_set(bad_alpha, "count", mk_i32(99));
+
+		    napi_value bad_env_obj = mk_obj();
+		    obj_set(bad_env_obj, "alpha", bad_alpha);
+		    obj_set(bad_env_obj, "handle", mk_bigint(0xFFFF800012345679ULL, true));
+
+		    struct napi_callback_info__ info2 = { 1, { bad_env_obj, NULL, NULL, NULL } };
+		    napi_value res2 = cb_consume(&env, &info2);
+		    assert(res2 == NULL);
+		    assert(env.error_count > 0);
+		    assert(g_live_allocs == 0);
+		    assert(g_double_frees == 0);
+
+		    // Case 3: Failure on Envelope.handle AFTER Envelope.alpha fully succeeded (all 3 nested strings allocated)
+		    env.error_count = 0;
+		    napi_value bad_handle_env = mk_obj();
+		    obj_set(bad_handle_env, "alpha", alpha);
+		    obj_set(bad_handle_env, "handle", mk_i32(12345));
+
+		    struct napi_callback_info__ info3 = { 1, { bad_handle_env, NULL, NULL, NULL } };
+		    napi_value res3 = cb_consume(&env, &info3);
+		    assert(res3 == NULL);
+		    assert(env.error_count > 0);
+		    assert(g_live_allocs == 0);
+		    assert(g_double_frees == 0);
+
+		    // Case 4: Exact 64-bit pointer BigInt round-trip (> 2^53 with odd low bit)
+		    env.error_count = 0;
+		    const uint64_t high_ptr = 0xFFFF800012345679ULL;
+		    struct napi_callback_info__ info4 = { 1, { mk_bigint(high_ptr, true), NULL, NULL, NULL } };
+		    napi_value res4 = cb_handle(&env, &info4);
+		    assert(res4 != NULL && res4->type == napi_bigint);
+		    assert(g_seen_handle == (uintptr_t)high_ptr);
+		    assert(res4->u64 == 0xDEADBEEFCAFEBABFULL);
+		    assert(env.error_count == 0);
+
+		    // Case 5: Lossy BigInt handle (> 64-bit or negative) must be rejected with EINVAL
+		    struct napi_callback_info__ info5 = { 1, { mk_bigint(42ULL, false), NULL, NULL, NULL } };
+		    napi_value res5 = cb_handle(&env, &info5);
+		    assert(res5 == NULL);
+		    assert(env.error_count == 1);
+		    assert(strcmp(env.last_err_code, "EINVAL") == 0);
+
+		    return 0;
+		}
+		"""
+
+	let driverPath = tmpDir + "/driver.c"
+	let binPath = tmpDir + "/driver"
+	match fs.WriteText(driverPath, driverC) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to write C driver harness")
+	}
+
+	var ccDriver = process.Command.New("cc")
+	ccDriver.Arg("-std=c11")
+	ccDriver.Arg("-Wall")
+	ccDriver.Arg("-Wextra")
+	ccDriver.Arg("-Werror")
+	ccDriver.Arg("-I" + tmpDir)
+	ccDriver.Arg(driverPath)
+	ccDriver.Arg("-o")
+	ccDriver.Arg(binPath)
+	match ccDriver.Output() {
+		.Ok(out) => {
+			t.Assert(out.Success(), "C driver harness compile failed:\n" + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to compile C driver harness: " + e.message)
+	}
+
+	var runDriver = process.Command.New(binPath)
+	match runDriver.Output() {
+		.Ok(out) => {
+			t.Assert(out.Success(), "C driver harness execution failed:\n" + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute C driver harness: " + e.message)
+	}
 }

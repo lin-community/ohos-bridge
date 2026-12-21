@@ -38,8 +38,9 @@ pub struct Options {
 	pub packageVersion: String = "0.1.0"
 	/// Linked Lin library base name in `CMakeLists.txt` (defaults to `<module>_lin`).
 	pub linLibName: String = ""
-	/// When `true`, maps `I64`/`U64`/`Handle` to ArkTS `bigint` and `napi_*_bigint_*`;
-	/// when `false` (default), maps to ArkTS `number` and `napi_get_value_int64`/`napi_create_int64`.
+	/// When `true`, maps `I64`/`U64` to ArkTS `bigint` and `napi_*_bigint_*`;
+	/// when `false` (default), maps `I64`/`U64` to ArkTS `number` and `napi_get_value_int64`/`napi_create_int64`.
+	/// Raw 64-bit pointer handles (`.Handle`) always map to `bigint` (`napi_*_bigint_uint64`) to preserve full 64-bit precision.
 	pub i64AsBigInt: Bool = false
 	/// When `true` (default), includes all `@Export` functions unless excluded with `@OhosSkip`.
 	pub includeAllExportAttrs: Bool = true
@@ -121,7 +122,7 @@ def OhosType {
 			.I64 | .U64 => if i64AsBigInt { "bigint" } else { "number" }
 			.Utf8String => "string"
 			.Bytes => "ArrayBuffer | Uint8Array"
-			.Handle => if i64AsBigInt { "bigint" } else { "number" }
+			.Handle => "bigint"
 			.Struct(name) => name
 		}
 	}
@@ -771,6 +772,135 @@ fun SortOhosFuncs(var items: List[OhosFunc]) {
 	}
 }
 
+fun StructDirectDeps(st: OhosStruct, knownStructs: Set[String]) -> List[String] {
+	let deps: List[String] = []
+	let seen: Set[String] = []
+	for fld in st.fields {
+		match fld.typ {
+			.Struct(depName) => {
+				if knownStructs.Has(depName) && !seen.Has(depName) {
+					seen.Add(depName)
+					deps.Push(depName)
+				}
+			}
+			_ => {}
+		}
+	}
+	deps
+}
+
+fun StructReachesName(startName: String, targetName: String, depMap: Map[String, List[String]]) -> Bool {
+	let visited: Set[String] = []
+	let queue: List[String] = []
+	for dep in depMap.GetOr(startName, []) {
+		queue.Push(dep)
+	}
+	var head = 0
+	for head < queue.Len() {
+		let cur = queue[head]
+		head += 1
+		if cur == targetName { return true }
+		if visited.Has(cur) { continue }
+		visited.Add(cur)
+		for nextDep in depMap.GetOr(cur, []) {
+			if !visited.Has(nextDep) {
+				queue.Push(nextDep)
+			}
+		}
+	}
+	false
+}
+
+/// Returns `structs` in topological dependency order (dependencies before dependents),
+/// preserving deterministic alphabetical tie-breaking among ready structs.
+/// Any cyclic structs in a hand-constructed `BridgeModel` are appended in deterministic sorted order.
+pub fun TopoSortOhosStructs(structs: List[OhosStruct]) -> List[OhosStruct] {
+	let n = structs.Len()
+	if n <= 1 { return structs }
+
+	var sorted: List[OhosStruct] = []
+	for st in structs {
+		sorted.Push(st)
+	}
+	SortOhosStructs(var sorted)
+
+	let nameToIdx: Map[String, I64] = [:]
+	var i = 0
+	for i < n {
+		if !nameToIdx.Has(sorted[i].name) {
+			nameToIdx.Set(sorted[i].name, i)
+		}
+		if !nameToIdx.Has(sorted[i].cName) {
+			nameToIdx.Set(sorted[i].cName, i)
+		}
+		i += 1
+	}
+
+	let dependents: List[List[I64]] = []
+	let inDegree: List[I64] = []
+	let emitted: List[Bool] = []
+	i = 0
+	for i < n {
+		dependents.Push([])
+		inDegree.Push(0)
+		emitted.Push(false)
+		i += 1
+	}
+
+	i = 0
+	for i < n {
+		let seenDeps: Set[I64] = []
+		for fld in sorted[i].fields {
+			match fld.typ {
+				.Struct(depName) => {
+					if nameToIdx.Has(depName) {
+						let depIdx = nameToIdx.GetOr(depName, -1)
+						if depIdx >= 0 && !seenDeps.Has(depIdx) {
+							seenDeps.Add(depIdx)
+							dependents[depIdx].Push(i)
+							inDegree[i] = inDegree[i] + 1
+						}
+					}
+				}
+				_ => {}
+			}
+		}
+		i += 1
+	}
+
+	let result: List[OhosStruct] = []
+	var progress = true
+	for progress {
+		progress = false
+		var pick = -1
+		var k = 0
+		for k < n {
+			if !emitted[k] && inDegree[k] == 0 {
+				pick = k
+				break
+			}
+			k += 1
+		}
+		if pick >= 0 {
+			emitted[pick] = true
+			result.Push(sorted[pick])
+			for dependentIdx in dependents[pick] {
+				inDegree[dependentIdx] = inDegree[dependentIdx] - 1
+			}
+			progress = true
+		}
+	}
+
+	i = 0
+	for i < n {
+		if !emitted[i] {
+			result.Push(sorted[i])
+		}
+		i += 1
+	}
+	result
+}
+
 // --- Snapshot Extraction ---
 
 fun ShouldExportStruct(st: gen.StructInfo, opts: Options) -> Bool {
@@ -906,6 +1036,24 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 			})
 		}
 		seenStructs.Add(st.name)
+	}
+
+	// Reject cyclic by-value @ReprC struct fields (impossible in C).
+	let depMap: Map[String, List[String]] = [:]
+	for st in structs {
+		if !depMap.Has(st.name) {
+			depMap.Set(st.name, StructDirectDeps(st, seenStructs))
+		}
+	}
+	for st in structs {
+		if StructReachesName(st.name, st.name, depMap) {
+			diags.Push(gen.GenDiagnostic{
+				severity: "error"
+				file: st.file
+				line: st.line
+				message: "cyclic by-value struct dependency involving `" + st.name + "` is not valid in C; use a pointer handle instead"
+			})
+		}
 	}
 
 	// Pass 3: Extract & validate functions.
@@ -1089,14 +1237,14 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 
 	ExtractResult{
 		model: BridgeModel{
-		moduleName: modName
-		wrapperClassName: wrapperClass
-		packageName: pkgName
-		packageVersion: pkgVer
-		linLibName: linLib
-		structs: structs
-		functions: funcs
-	}
+			moduleName: modName
+			wrapperClassName: wrapperClass
+			packageName: pkgName
+			packageVersion: pkgVer
+			linLibName: linLib
+			structs: structs
+			functions: funcs
+		}
 		diagnostics: diags
 	}
 }

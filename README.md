@@ -131,7 +131,7 @@ LIN_ENTRY=src LIB_NAME=my_native_lin ./templates/ohos/build-ohos.sh --shared
 | `F32` / `F64` | `float` / `double` | `number` | `napi_get_value_double` / `napi_create_double` |
 | `*CChar` / `@OhosString` | `const char *` | `string` | `napi_get_value_string_utf8` / `napi_create_string_utf8` |
 | `(*U8, len: USize/I64/I32)` | `(const uint8_t *, size_t)` | `ArrayBuffer \| Uint8Array` | `napi_get_arraybuffer_info` & `napi_get_typedarray_info` |
-| `*CVoid` / opaque `*T` | `void *` | `number` (`bigint` if `i64AsBigInt`) | `uintptr_t` handle |
+| `*CVoid` / opaque `*T` | `void *` | `bigint` | `napi_get_value_bigint_uint64` / `napi_create_bigint_uint64` (`uintptr_t` handle) |
 | `@ReprC struct S` | `S` | `interface S` | `napi_get_named_property` / `napi_create_object` + `napi_set_named_property` |
 
 Non-FFI-safe Lin GC types (`String`, `List[T]`, `Map[K, V]`, `Result[T, E]`, `?T`, `^T`, closures, generics) are rejected with source-mapped `GenDiagnostic` errors.

@@ -14,44 +14,63 @@ fun ModelUsesBytes(model: BridgeModel) -> Bool {
 	false
 }
 
-fun ModelUsesUtf8Input(model: BridgeModel) -> Bool {
-	for f in model.functions {
-		for p in f.params {
-			match p.typ {
-				.Utf8String => return true
-				_ => {}
-			}
-		}
-	}
+fun FindStructByName(model: BridgeModel, name: String) -> ?OhosStruct {
 	for st in model.structs {
-		for fld in st.fields {
-			match fld.typ {
-				.Utf8String => return true
-				_ => {}
-			}
-		}
+		if st.name == name || st.cName == name { return .Some(st) }
 	}
-	false
+	.None
 }
 
-fun StructHasUtf8Field(st: OhosStruct) -> Bool {
+fun ResolveStructCName(model: BridgeModel, name: String) -> String {
+	match FindStructByName(model, name) {
+		.Some(st) => st.cName
+		.None => name
+	}
+}
+
+fun StructHasUtf8FieldRec(model: BridgeModel, st: OhosStruct, visited: Set[String]) -> Bool {
+	if visited.Has(st.name) { return false }
+	visited.Add(st.name)
 	for fld in st.fields {
 		match fld.typ {
 			.Utf8String => return true
+			.Struct(nestedName) => {
+				if let .Some(nested) = FindStructByName(model, nestedName) {
+					if StructHasUtf8FieldRec(model, nested, visited) { return true }
+				}
+			}
 			_ => {}
 		}
 	}
 	false
 }
 
-fun FindStructByName(model: BridgeModel, name: String) -> ?OhosStruct {
-	for st in model.structs {
-		if st.name == name { return .Some(st) }
-	}
-	.None
+fun StructHasUtf8Field(model: BridgeModel, st: OhosStruct) -> Bool {
+	let visited: Set[String] = []
+	StructHasUtf8FieldRec(model, st, visited)
 }
 
-fun EmitScalarFromJs(sb: StringBuilder, indent: String, valExpr: String, targetExpr: String, typ: OhosType, opts: Options, label: String, onFail: String) {
+fun ModelUsesUtf8Input(model: BridgeModel) -> Bool {
+	for f in model.functions {
+		for p in f.params {
+			match p.typ {
+				.Utf8String => return true
+				.Struct(sName) => {
+					if let .Some(st) = FindStructByName(model, sName) {
+						if StructHasUtf8Field(model, st) { return true }
+					}
+				}
+				_ => {}
+			}
+		}
+	}
+	for st in model.structs {
+		if StructHasUtf8Field(model, st) { return true }
+	}
+	false
+}
+
+fun EmitScalarFromJs(model: BridgeModel, sb: StringBuilder, indent: String, valExpr: String, targetExpr: String, typ: OhosType, opts: Options, label: String, onFail: String) {
 	let escLabel = EscapeCStr(label)
 	match typ {
 		.Bool => {
@@ -171,36 +190,20 @@ fun EmitScalarFromJs(sb: StringBuilder, indent: String, valExpr: String, targetE
 			sb.Append(indent + "}\n")
 		}
 		.Handle => {
-			if opts.i64AsBigInt {
-				sb.Append(indent + "{\n")
-				sb.Append(indent + "    napi_valuetype _vt = napi_undefined;\n")
-				sb.Append(indent + "    uint64_t _ptr = 0;\n")
-				sb.Append(indent + "    bool _lossless = false;\n")
-				sb.Append(indent + "    if (napi_typeof(env, " + valExpr + ", &_vt) != napi_ok || _vt != napi_bigint) {\n")
-				sb.Append(indent + "        napi_throw_error(env, \"EINVAL\", \"" + escLabel + ": expected bigint handle\");\n")
-				sb.Append(indent + "        " + onFail + "\n")
-				sb.Append(indent + "    }\n")
-				sb.Append(indent + "    if (napi_get_value_bigint_uint64(env, " + valExpr + ", &_ptr, &_lossless) != napi_ok) {\n")
-				sb.Append(indent + "        napi_throw_error(env, \"EINVAL\", \"" + escLabel + ": failed to read handle\");\n")
-				sb.Append(indent + "        " + onFail + "\n")
-				sb.Append(indent + "    }\n")
-				sb.Append(indent + "    " + targetExpr + " = (void *)(uintptr_t)_ptr;\n")
-				sb.Append(indent + "}\n")
-			} else {
-				sb.Append(indent + "{\n")
-				sb.Append(indent + "    napi_valuetype _vt = napi_undefined;\n")
-				sb.Append(indent + "    int64_t _ptr = 0;\n")
-				sb.Append(indent + "    if (napi_typeof(env, " + valExpr + ", &_vt) != napi_ok || _vt != napi_number) {\n")
-				sb.Append(indent + "        napi_throw_error(env, \"EINVAL\", \"" + escLabel + ": expected numeric handle\");\n")
-				sb.Append(indent + "        " + onFail + "\n")
-				sb.Append(indent + "    }\n")
-				sb.Append(indent + "    if (napi_get_value_int64(env, " + valExpr + ", &_ptr) != napi_ok) {\n")
-				sb.Append(indent + "        napi_throw_error(env, \"EINVAL\", \"" + escLabel + ": failed to read handle\");\n")
-				sb.Append(indent + "        " + onFail + "\n")
-				sb.Append(indent + "    }\n")
-				sb.Append(indent + "    " + targetExpr + " = (void *)(uintptr_t)_ptr;\n")
-				sb.Append(indent + "}\n")
-			}
+			sb.Append(indent + "{\n")
+			sb.Append(indent + "    napi_valuetype _vt = napi_undefined;\n")
+			sb.Append(indent + "    uint64_t _ptr = 0;\n")
+			sb.Append(indent + "    bool _lossless = false;\n")
+			sb.Append(indent + "    if (napi_typeof(env, " + valExpr + ", &_vt) != napi_ok || _vt != napi_bigint) {\n")
+			sb.Append(indent + "        napi_throw_error(env, \"EINVAL\", \"" + escLabel + ": expected bigint handle\");\n")
+			sb.Append(indent + "        " + onFail + "\n")
+			sb.Append(indent + "    }\n")
+			sb.Append(indent + "    if (napi_get_value_bigint_uint64(env, " + valExpr + ", &_ptr, &_lossless) != napi_ok || !_lossless) {\n")
+			sb.Append(indent + "        napi_throw_error(env, \"EINVAL\", \"" + escLabel + ": failed to read uint64 handle\");\n")
+			sb.Append(indent + "        " + onFail + "\n")
+			sb.Append(indent + "    }\n")
+			sb.Append(indent + "    " + targetExpr + " = (void *)(uintptr_t)_ptr;\n")
+			sb.Append(indent + "}\n")
 		}
 		.Utf8String => {
 			sb.Append(indent + "if (!ohos_extract_utf8(env, " + valExpr + ", &(" + targetExpr + "))) {\n")
@@ -208,7 +211,8 @@ fun EmitScalarFromJs(sb: StringBuilder, indent: String, valExpr: String, targetE
 			sb.Append(indent + "}\n")
 		}
 		.Struct(sName) => {
-			sb.Append(indent + "if (!ohos_from_js_" + sName + "(env, " + valExpr + ", &(" + targetExpr + "))) {\n")
+			let cName = ResolveStructCName(model, sName)
+			sb.Append(indent + "if (!ohos_from_js_" + cName + "(env, " + valExpr + ", &(" + targetExpr + "))) {\n")
 			sb.Append(indent + "    " + onFail + "\n")
 			sb.Append(indent + "}\n")
 		}
@@ -216,7 +220,7 @@ fun EmitScalarFromJs(sb: StringBuilder, indent: String, valExpr: String, targetE
 	}
 }
 
-fun EmitValueToJs(sb: StringBuilder, indent: String, srcExpr: String, outJsVar: String, typ: OhosType, opts: Options, label: String, onFail: String) {
+fun EmitValueToJs(model: BridgeModel, sb: StringBuilder, indent: String, srcExpr: String, outJsVar: String, typ: OhosType, opts: Options, label: String, onFail: String) {
 	let escLabel = EscapeCStr(label)
 	match typ {
 		.Void => {
@@ -281,17 +285,14 @@ fun EmitValueToJs(sb: StringBuilder, indent: String, srcExpr: String, outJsVar: 
 			sb.Append(indent + "}\n")
 		}
 		.Handle | .Bytes => {
-			if opts.i64AsBigInt {
-				sb.Append(indent + "if (napi_create_bigint_uint64(env, (uint64_t)(uintptr_t)(" + srcExpr + "), &(" + outJsVar + ")) != napi_ok) {\n")
-			} else {
-				sb.Append(indent + "if (napi_create_int64(env, (int64_t)(uintptr_t)(" + srcExpr + "), &(" + outJsVar + ")) != napi_ok) {\n")
-			}
+			sb.Append(indent + "if (napi_create_bigint_uint64(env, (uint64_t)(uintptr_t)(" + srcExpr + "), &(" + outJsVar + ")) != napi_ok) {\n")
 			sb.Append(indent + "    napi_throw_error(env, \"EINTERNAL\", \"" + escLabel + ": failed to create handle\");\n")
 			sb.Append(indent + "    " + onFail + "\n")
 			sb.Append(indent + "}\n")
 		}
 		.Struct(sName) => {
-			sb.Append(indent + "if (!ohos_to_js_" + sName + "(env, " + srcExpr + ", &(" + outJsVar + "))) {\n")
+			let cName = ResolveStructCName(model, sName)
+			sb.Append(indent + "if (!ohos_to_js_" + cName + "(env, " + srcExpr + ", &(" + outJsVar + "))) {\n")
 			sb.Append(indent + "    " + onFail + "\n")
 			sb.Append(indent + "}\n")
 		}
@@ -327,7 +328,7 @@ fun FuncNeedsCleanup(model: BridgeModel, f: OhosFunc) -> Bool {
 			.Utf8String => return true
 			.Struct(sName) => {
 				if let .Some(st) = FindStructByName(model, sName) {
-					if StructHasUtf8Field(st) { return true }
+					if StructHasUtf8Field(model, st) { return true }
 				}
 			}
 			_ => {}
@@ -338,6 +339,7 @@ fun FuncNeedsCleanup(model: BridgeModel, f: OhosFunc) -> Bool {
 
 /// Generates the OpenHarmony Node-API C/C++ glue source file (`<module>_napi.c`) for `model`.
 pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
+	let orderedStructs = TopoSortOhosStructs(model.structs)
 	let sb = StringBuilder.New()
 	if opts.emitBanner {
 		sb.Append("/* Code generated by lin-community/ohos-bridge. DO NOT EDIT. */\n\n")
@@ -354,8 +356,8 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 	sb.Append("extern \"C\" {\n")
 	sb.Append("#endif\n\n")
 
-	// Exported @ReprC C struct typedefs
-	for st in model.structs {
+	// Exported @ReprC C struct typedefs (topologically ordered: dependencies before dependents)
+	for st in orderedStructs {
 		sb.Append("typedef struct " + st.cName + " {\n")
 		if st.fields.Len() == 0 {
 			sb.Append("    uint8_t _unused;\n")
@@ -390,7 +392,9 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 	sb.Append("}\n")
 	sb.Append("#endif\n\n")
 
-	if model.structs.Len() > 0 {
+	let usesUtf8 = ModelUsesUtf8Input(model)
+	let usesBytes = ModelUsesBytes(model)
+	if orderedStructs.Len() > 0 || usesUtf8 || usesBytes {
 		sb.Append("#if defined(__GNUC__) || defined(__clang__)\n")
 		sb.Append("#define OHOS_BRIDGE_UNUSED __attribute__((unused))\n")
 		sb.Append("#else\n")
@@ -399,8 +403,8 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 	}
 
 	// Shared NAPI extraction helpers (emitted only when needed so C compiles with -Wall -Werror)
-	if ModelUsesUtf8Input(model) {
-		sb.Append("static bool ohos_extract_utf8(napi_env env, napi_value val, char **out_str) {\n")
+	if usesUtf8 {
+		sb.Append("OHOS_BRIDGE_UNUSED static bool ohos_extract_utf8(napi_env env, napi_value val, char **out_str) {\n")
 		sb.Append("    napi_valuetype vt = napi_undefined;\n")
 		sb.Append("    if (napi_typeof(env, val, &vt) != napi_ok || vt != napi_string) {\n")
 		sb.Append("        napi_throw_error(env, \"EINVAL\", \"expected string argument\");\n")
@@ -428,8 +432,8 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 		sb.Append("}\n\n")
 	}
 
-	if ModelUsesBytes(model) {
-		sb.Append("static bool ohos_extract_bytes(napi_env env, napi_value val, const uint8_t **out_ptr, size_t *out_len) {\n")
+	if usesBytes {
+		sb.Append("OHOS_BRIDGE_UNUSED static bool ohos_extract_bytes(napi_env env, napi_value val, const uint8_t **out_ptr, size_t *out_len) {\n")
 		sb.Append("    bool is_ab = false;\n")
 		sb.Append("    if (napi_is_arraybuffer(env, val, &is_ab) == napi_ok && is_ab) {\n")
 		sb.Append("        void *data = NULL;\n")
@@ -482,16 +486,26 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 		sb.Append("}\n\n")
 	}
 
-	// Struct marshaling helpers
-	for st in model.structs {
-		let hasStr = StructHasUtf8Field(st)
+	// Struct marshaling helpers (topologically ordered so nested helpers are defined before callers)
+	for st in orderedStructs {
+		let hasStr = StructHasUtf8Field(model, st)
 		if hasStr {
 			sb.Append("OHOS_BRIDGE_UNUSED static void ohos_free_" + st.cName + "(" + st.cName + " *val) {\n")
+			sb.Append("    if (val == NULL) {\n")
+			sb.Append("        return;\n")
+			sb.Append("    }\n")
 			for fld in st.fields {
 				match fld.typ {
 					.Utf8String => {
 						sb.Append("    free((void *)val->" + fld.cName + ");\n")
 						sb.Append("    val->" + fld.cName + " = NULL;\n")
+					}
+					.Struct(nestedName) => {
+						if let .Some(nested) = FindStructByName(model, nestedName) {
+							if StructHasUtf8Field(model, nested) {
+								sb.Append("    ohos_free_" + nested.cName + "(&val->" + fld.cName + ");\n")
+							}
+						}
 					}
 					_ => {}
 				}
@@ -523,7 +537,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 					sb.Append("        out->" + fld.cName + " = _s;\n")
 				}
 				_ => {
-					EmitScalarFromJs(sb, "        ", "_prop", "out->" + fld.cName, fld.typ, opts, st.name + "." + fld.name, fFail)
+					EmitScalarFromJs(model, sb, "        ", "_prop", "out->" + fld.cName, fld.typ, opts, st.name + "." + fld.name, fFail)
 				}
 			}
 			sb.Append("    }\n")
@@ -542,7 +556,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 		for fld in st.fields {
 			sb.Append("    {\n")
 			sb.Append("        napi_value _fval = NULL;\n")
-			EmitValueToJs(sb, "        ", "val." + fld.cName, "_fval", fld.typ, opts, st.name + "." + fld.name, "return false;")
+			EmitValueToJs(model, sb, "        ", "val." + fld.cName, "_fval", fld.typ, opts, st.name + "." + fld.name, "return false;")
 			sb.Append("        if (napi_set_named_property(env, *out, \"" + EscapeCStr(fld.name) + "\", _fval) != napi_ok) {\n")
 			sb.Append("            napi_throw_error(env, \"EINTERNAL\", \"" + EscapeCStr(st.name + "." + fld.name) + ": failed to set property\");\n")
 			sb.Append("            return false;\n")
@@ -558,6 +572,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 		let wrapFn = "napi_" + SanitizeCIdent(f.jsName)
 		let needsCleanup = FuncNeedsCleanup(model, f)
 		let onFail = if needsCleanup { "goto cleanup;" } else { "return NULL;" }
+		let retFail = if needsCleanup { "result = NULL; goto cleanup;" } else { "return NULL;" }
 		let argcExpected = f.params.Len()
 
 		sb.Append("static napi_value " + wrapFn + "(napi_env env, napi_callback_info info) {\n")
@@ -596,7 +611,8 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 					sb.Append("    size_t " + vName + "_len = 0;\n")
 				}
 				.Struct(sName) => {
-					sb.Append("    " + sName + " " + vName + ";\n")
+					let cName = ResolveStructCName(model, sName)
+					sb.Append("    " + cName + " " + vName + ";\n")
 					sb.Append("    memset(&" + vName + ", 0, sizeof(" + vName + "));\n")
 				}
 				.Handle => {
@@ -628,7 +644,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 					sb.Append("    }\n")
 				}
 				_ => {
-					EmitScalarFromJs(sb, "    ", argvExpr, vName, p.typ, opts, label, onFail)
+					EmitScalarFromJs(model, sb, "    ", argvExpr, vName, p.typ, opts, label, onFail)
 				}
 			}
 			pi += 1
@@ -668,7 +684,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 		match f.retType {
 			.Void => {
 				sb.Append("    " + f.cSymbol + "(" + callArgs.Build() + ");\n")
-				EmitValueToJs(sb, "    ", "", "result", .Void, opts, f.jsName, onFail)
+				EmitValueToJs(model, sb, "    ", "", "result", .Void, opts, f.jsName, retFail)
 			}
 			_ => {
 				let retCT = f.retType.CType()
@@ -678,7 +694,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 				} else {
 					sb.Append("        " + retCT + " native_ret = " + f.cSymbol + "(" + callArgs.Build() + ");\n")
 				}
-				EmitValueToJs(sb, "        ", "native_ret", "result", f.retType, opts, f.jsName, onFail)
+				EmitValueToJs(model, sb, "        ", "native_ret", "result", f.retType, opts, f.jsName, retFail)
 				sb.Append("    }\n")
 			}
 		}
@@ -694,8 +710,8 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 					}
 					.Struct(sName) => {
 						if let .Some(st) = FindStructByName(model, sName) {
-							if StructHasUtf8Field(st) {
-								sb.Append("    ohos_free_" + sName + "(&" + vName + ");\n")
+							if StructHasUtf8Field(model, st) {
+								sb.Append("    ohos_free_" + st.cName + "(&" + vName + ");\n")
 							}
 						}
 					}
