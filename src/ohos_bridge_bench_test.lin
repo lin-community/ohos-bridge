@@ -1,0 +1,71 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+fun BenchModel() -> BridgeModel {
+	BridgeModel{
+		moduleName: "bench_kit"
+		wrapperClassName: "BenchKit"
+		packageName: "libbench_kit.so"
+		packageVersion: "0.1.0"
+		linLibName: "bench_kit_lin"
+		structs: [OhosStruct{
+			name: "Point"
+			cName: "Point"
+			doc: "2D coordinate."
+			file: "src/lib.lin"
+			line: 3
+			fields: [OhosField{
+				name: "x"
+				cName: "x"
+				typ: .F64
+				isReadonly: true
+			}, OhosField{
+				name: "y"
+				cName: "y"
+				typ: .F64
+				isReadonly: false
+			}]
+		}]
+		functions: [OhosFunc{
+			jsName: "add"
+			cSymbol: "lin_add"
+			doc: "Adds two 32-bit integers."
+			file: "src/lib.lin"
+			line: 10
+			params: [OhosParam{ name: "a"; typ: .I32 }, OhosParam{ name: "b"; typ: .I32 }]
+			retType: .I32
+		}]
+	}
+}
+
+@Bench
+fun BenchOhosBridgeCodegen(b: ^testing.Bench) {
+	let model = BenchModel()
+	let opts = Options.ForModule("bench_kit")
+	b.Iter(() => {
+		let files = GenerateAll(model, opts)
+		b.Keep(files.Len())
+	})
+}
+
+@Bench
+fun BenchOhosBridgeNapiC(b: ^testing.Bench) {
+	let model = BenchModel()
+	let opts = Options.ForModule("bench_kit")
+	b.Iter(() => {
+		let napiC = GenerateNapiC(model, opts)
+		b.Keep(napiC.Len())
+	})
+}
+
+@Bench
+fun BenchOhosBridgeArkTs(b: ^testing.Bench) {
+	let model = BenchModel()
+	let opts = Options.ForModule("bench_kit")
+	b.Iter(() => {
+		let dts = GenerateIndexDts(model, opts)
+		let ets = GenerateArkTsWrapper(model, opts)
+		b.Keep(dts.Len() + ets.Len())
+	})
+}

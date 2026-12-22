@@ -41,3 +41,11 @@ jobs:
 
       - name: Run tests
         run: lin test --no-cache
+
+      - name: Static OpenHarmony cross-compile smoke
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          tmp="$(mktemp -d)"
+          lin build src --target aarch64-ohos --static -o "$tmp/libohos_bridge.a"
+          head -c 8 "$tmp/libohos_bridge.a" | grep -q '^!<arch>'

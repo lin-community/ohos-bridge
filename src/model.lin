@@ -211,7 +211,7 @@ def ExtractResult {
 	/// Returns `true` if any error-level diagnostic was recorded during extraction.
 	pub fun HasErrors(self) -> Bool {
 		for d in self.diagnostics {
-			if d.severity == "error" { return true }
+			if d.severity == .Error { return true }
 		}
 		false
 	}
@@ -219,26 +219,133 @@ def ExtractResult {
 
 // --- Identifier & String Utilities ---
 
+@NoGC
 fun AsciiUpperByte(b: U8) -> U8 {
 	if b >= b'a' && b <= b'z' { return b - 32u8 }
 	b
 }
 
+@NoGC
 fun AsciiLowerByte(b: U8) -> U8 {
 	if b >= b'A' && b <= b'Z' { return b + 32u8 }
 	b
 }
 
 fun AsciiLower(s: String) -> String {
-	let sb = StringBuilder.New()
+	var firstUpper = -1
 	var i = 0
 	for i < s.Len() {
-		sb.AppendByte(AsciiLowerByte(s.ByteAt(i)))
+		if s.ByteAt(i) >= b'A' && s.ByteAt(i) <= b'Z' {
+			firstUpper = i
+			break
+		}
 		i += 1
+	}
+	if firstUpper < 0 { return s }
+	let sb = StringBuilder.WithCapacity(s.Len())
+	var j = 0
+	for j < firstUpper {
+		sb.AppendByte(s.ByteAt(j))
+		j += 1
+	}
+	for j < s.Len() {
+		sb.AppendByte(AsciiLowerByte(s.ByteAt(j)))
+		j += 1
 	}
 	sb.Build()
 }
 
+/// Zero-allocation concatenated string-builder emission helpers (avoid temporary `a + b + c` strings).
+fun AppendParts2(sb: StringBuilder, p0: String, p1: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+}
+
+fun AppendParts3(sb: StringBuilder, p0: String, p1: String, p2: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+}
+
+fun AppendParts4(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+}
+
+fun AppendParts5(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+	sb.Append(p4)
+}
+
+fun AppendParts6(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String, p5: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+	sb.Append(p4)
+	sb.Append(p5)
+}
+
+fun AppendParts7(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String, p5: String, p6: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+	sb.Append(p4)
+	sb.Append(p5)
+	sb.Append(p6)
+}
+
+fun AppendParts8(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String, p5: String, p6: String, p7: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+	sb.Append(p4)
+	sb.Append(p5)
+	sb.Append(p6)
+	sb.Append(p7)
+}
+
+const CODEGEN_CAP_MIN: I64 = 256
+const CODEGEN_CAP_MAX: I64 = 8388608
+
+fun ClampCodegenCapacity(est: I64) -> I64 {
+	if est < CODEGEN_CAP_MIN { return CODEGEN_CAP_MIN }
+	if est > CODEGEN_CAP_MAX { return CODEGEN_CAP_MAX }
+	est
+}
+
+/// Estimates the NAPI C source byte size for upfront `StringBuilder` capacity reservation.
+fun EstimateNapiCapacity(model: BridgeModel) -> I64 {
+	var n: I64 = 2048
+	for st in model.structs {
+		n = n + 320 + st.fields.Len() * 420
+	}
+	for f in model.functions {
+		n = n + 1100 + f.params.Len() * 620
+	}
+	ClampCodegenCapacity(n)
+}
+
+/// Estimates the ArkTS declaration/wrapper source byte size for upfront capacity reservation.
+fun EstimateArkTsCapacity(model: BridgeModel) -> I64 {
+	var n: I64 = 512
+	for st in model.structs {
+		n = n + 180 + st.fields.Len() * 96
+	}
+	for f in model.functions {
+		n = n + 220 + f.params.Len() * 48
+	}
+	ClampCodegenCapacity(n)
+}
+
+@NoGC
 fun CompareStr(a: String, b: String) -> I64 {
 	let na = a.Len()
 	let nb = b.Len()
@@ -266,15 +373,18 @@ fun CompareNameFileLine(nameA: String, fileA: String, lineA: I64, nameB: String,
 	0
 }
 
+@NoGC
 fun IsIdentStartByte(b: U8) -> Bool {
 	b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b == b'_'
 }
 
+@NoGC
 fun IsIdentContByte(b: U8) -> Bool {
 	IsIdentStartByte(b) || b >= b'0' && b <= b'9'
 }
 
 /// Returns `true` if `s` is a valid pure-ASCII C identifier.
+@NoGC
 pub fun IsValidCIdent(s: String) -> Bool {
 	if s.Len() == 0 { return false }
 	if !IsIdentStartByte(s.ByteAt(0)) { return false }
@@ -287,6 +397,7 @@ pub fun IsValidCIdent(s: String) -> Bool {
 }
 
 /// Returns `true` if `ident` is a reserved C keyword.
+@NoGC
 pub fun IsReservedCKeyword(ident: String) -> Bool {
 	match ident {
 		"auto" | "break" | "case" | "char" | "const" | "continue" | "default" | "do" => true
@@ -299,6 +410,7 @@ pub fun IsReservedCKeyword(ident: String) -> Bool {
 }
 
 /// Returns `true` if `ident` is a reserved ArkTS / TypeScript keyword.
+@NoGC
 pub fun IsReservedTsKeyword(ident: String) -> Bool {
 	match ident {
 		"arguments" | "await" | "break" | "case" | "catch" | "class" | "const" | "continue" => true
@@ -491,7 +603,7 @@ fun PathBaseName(path: String) -> String {
 		end -= 1
 	}
 	if end == 0 { return "" }
-	let trimmed = norm.Slice(0, end)
+	let trimmed = norm[0..end]
 	var slash = -1
 	var i = 0
 	for i < trimmed.Len() {
@@ -500,12 +612,12 @@ fun PathBaseName(path: String) -> String {
 		}
 		i += 1
 	}
-	if slash >= 0 { return trimmed.Slice(slash + 1, trimmed.Len()) }
+	if slash >= 0 { return trimmed[slash + 1..trimmed.Len()] }
 	trimmed
 }
 
 fun EscapeCStr(s: String) -> String {
-	let sb = StringBuilder.New()
+	let sb = StringBuilder.WithCapacity(s.Len() + 8)
 	var i = 0
 	for i < s.Len() {
 		let b = s.ByteAt(i)
@@ -543,10 +655,17 @@ fun AttrsGet(attrs: List[gen.AttrInfo], name: String) -> ?gen.AttrInfo {
 	.None
 }
 
+fun ArgText(a: gen.AttrInfo, name: String, posIdx: I64) -> String {
+	match a.Arg(name, posIdx) {
+		.Some(v) => v
+		.None => ""
+	}
+}
+
 fun HasParamAnnotation(attrs: List[gen.AttrInfo], attrName: String, paramName: String) -> Bool {
 	for a in attrs {
 		if a.name == attrName {
-			let target = a.Arg("param", 0).Trim()
+			let target = ArgText(a, "param", 0).Trim()
 			if target == paramName && paramName.Len() > 0 { return true }
 		}
 	}
@@ -556,7 +675,7 @@ fun HasParamAnnotation(attrs: List[gen.AttrInfo], attrName: String, paramName: S
 fun HasReturnAnnotation(attrs: List[gen.AttrInfo], attrName: String) -> Bool {
 	for a in attrs {
 		if a.name == attrName {
-			let target = a.Arg("param", 0).Trim()
+			let target = ArgText(a, "param", 0).Trim()
 			if target == "" || target == "return" { return true }
 		}
 	}
@@ -580,7 +699,7 @@ fun StripModulePrefix(raw: String) -> String {
 		i += 1
 	}
 	if lastSep >= 0 && lastSep + 1 < s.Len() {
-		return s.Slice(lastSep + 1, s.Len()).Trim()
+		return s[lastSep + 1..s.Len()].Trim()
 	}
 	s
 }
@@ -608,27 +727,27 @@ fun ResolveStructAlias(raw: String, aliases: Map[String, String]) -> ?String {
 fun IsBytePtrTypeStr(raw: String) -> Bool {
 	var s = raw.Trim()
 	if s.StartsWith("var ") {
-		s = s.Slice(4, s.Len()).Trim()
+		s = s[4..s.Len()].Trim()
 	}
 	if s.StartsWith("?") {
-		s = s.Slice(1, s.Len()).Trim()
+		s = s[1..s.Len()].Trim()
 	}
 	if !s.StartsWith("*") { return false }
-	let inner = StripModulePrefix(s.Slice(1, s.Len()).Trim())
+	let inner = StripModulePrefix(s[1..s.Len()].Trim())
 	inner == "U8" || inner == "CUChar"
 }
 
 fun IsCStringPtrTypeStr(raw: String) -> Bool {
 	var s = raw.Trim()
 	if s.StartsWith("var ") {
-		s = s.Slice(4, s.Len()).Trim()
+		s = s[4..s.Len()].Trim()
 	}
 	if s.StartsWith("?") {
-		s = s.Slice(1, s.Len()).Trim()
+		s = s[1..s.Len()].Trim()
 	}
 	if s == "CStr" || StripModulePrefix(s) == "CStr" { return true }
 	if !s.StartsWith("*") { return false }
-	let inner = StripModulePrefix(s.Slice(1, s.Len()).Trim())
+	let inner = StripModulePrefix(s[1..s.Len()].Trim())
 	inner == "CChar"
 }
 
@@ -644,10 +763,10 @@ pub fun IsLengthParamName(name: String) -> Bool {
 		return true
 	}
 	let trimmed = name.Trim()
-	if trimmed.Len() > 3 && trimmed.Slice(trimmed.Len() - 3, trimmed.Len()) == "Len" {
+	if trimmed.Len() > 3 && trimmed[trimmed.Len() - 3..trimmed.Len()] == "Len" {
 		return true
 	}
-	if trimmed.Len() > 4 && trimmed.Slice(trimmed.Len() - 4, trimmed.Len()) == "Size" {
+	if trimmed.Len() > 4 && trimmed[trimmed.Len() - 4..trimmed.Len()] == "Size" {
 		return true
 	}
 	false
@@ -656,7 +775,7 @@ pub fun IsLengthParamName(name: String) -> Bool {
 fun LengthCTypeForLinType(raw: String) -> String {
 	var s = raw.Trim()
 	if s.StartsWith("var ") {
-		s = s.Slice(4, s.Len()).Trim()
+		s = s[4..s.Len()].Trim()
 	}
 	match StripModulePrefix(s) {
 		"USize" | "CSize" => "size_t"
@@ -674,7 +793,7 @@ fun LengthCTypeForLinType(raw: String) -> String {
 pub fun ParseOhosType(rawType: String, structAliases: Map[String, String], allowVoid: Bool, allowBytes: Bool) -> Result[OhosType, String] {
 	var s = rawType.Trim()
 	if s.StartsWith("var ") {
-		s = s.Slice(4, s.Len()).Trim()
+		s = s[4..s.Len()].Trim()
 	}
 	if s.Len() == 0 || s == "Unit" || s == "Void" || s == "CVoid" {
 		if allowVoid { return .Ok(.Void) }
@@ -695,7 +814,7 @@ pub fun ParseOhosType(rawType: String, structAliases: Map[String, String], allow
 		return .Err("trait object `" + s + "` is not FFI-safe across OpenHarmony NAPI")
 	}
 	if s.StartsWith("?") {
-		let rest = s.Slice(1, s.Len()).Trim()
+		let rest = s[1..s.Len()].Trim()
 		if !rest.StartsWith("*") {
 			return .Err("nullable Lin Option type `" + s + "` is not FFI-safe across OpenHarmony NAPI (only nullable raw pointers `?*T` are supported)")
 		}
@@ -707,7 +826,7 @@ pub fun ParseOhosType(rawType: String, structAliases: Map[String, String], allow
 
 	// Raw pointers
 	if s.StartsWith("*") {
-		let inner = StripModulePrefix(s.Slice(1, s.Len()).Trim())
+		let inner = StripModulePrefix(s[1..s.Len()].Trim())
 		if inner == "CChar" { return .Ok(.Utf8String) }
 		if inner == "U8" || inner == "CUChar" {
 			if allowBytes { return .Ok(.Bytes) }
@@ -922,14 +1041,14 @@ fun ShouldExportFunc(fn: gen.FuncInfo, opts: Options) -> Bool {
 
 fun ExtractOhosDoc(attrs: List[gen.AttrInfo]) -> String {
 	match AttrsGet(attrs, "OhosExport") {
-		.Some(a) => a.Arg("doc", 1).Trim()
+		.Some(a) => ArgText(a, "doc", 1).Trim()
 		.None => ""
 	}
 }
 
 fun ResolveCSymbol(fn: gen.FuncInfo) -> String {
 	if let .Some(expAttr) = AttrsGet(fn.attrs, "Export") {
-		let sym = expAttr.Arg("symbol", 0).Trim()
+		let sym = ArgText(expAttr, "symbol", 0).Trim()
 		if sym.Len() > 0 { return sym }
 	}
 	if fn.owner.Len() > 0 { return fn.owner + "_" + fn.name }
@@ -938,7 +1057,7 @@ fun ResolveCSymbol(fn: gen.FuncInfo) -> String {
 
 fun ResolveJsFuncName(fn: gen.FuncInfo, opts: Options) -> String {
 	if let .Some(oa) = AttrsGet(fn.attrs, "OhosExport") {
-		let custom = oa.Arg("name", 0).Trim()
+		let custom = ArgText(oa, "name", 0).Trim()
 		if custom.Len() > 0 { return SanitizeTsIdent(custom) }
 	}
 	let base = if fn.owner.Len() > 0 { fn.owner + "_" + fn.name } else { fn.name }
@@ -948,7 +1067,7 @@ fun ResolveJsFuncName(fn: gen.FuncInfo, opts: Options) -> String {
 
 fun ResolveStructExportName(st: gen.StructInfo) -> String {
 	if let .Some(oa) = AttrsGet(st.attrs, "OhosExport") {
-		let custom = oa.Arg("name", 0).Trim()
+		let custom = ArgText(oa, "name", 0).Trim()
 		if custom.Len() > 0 { return SanitizeCIdent(custom) }
 	}
 	SanitizeCIdent(st.name)
@@ -979,7 +1098,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 		if !ShouldExportStruct(st, opts) { continue }
 		if st.typeParams.Len() > 0 {
 			diags.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: st.file
 				line: st.line
 				message: "generic struct `" + st.name + "` is not supported across OpenHarmony NAPI C ABI"
@@ -1006,7 +1125,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 				.Err(msg) => {
 					let fLine = if fld.line > 0 { fld.line } else { st.line }
 					diags.Push(gen.GenDiagnostic{
-						severity: "error"
+						severity: .Error
 						file: st.file
 						line: fLine
 						message: "struct `" + st.name + "` field `" + fld.name + "`: " + msg
@@ -1029,7 +1148,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 	for st in structs {
 		if seenStructs.Has(st.name) {
 			diags.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: st.file
 				line: st.line
 				message: "duplicate exported OpenHarmony struct name `" + st.name + "`"
@@ -1048,7 +1167,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 	for st in structs {
 		if StructReachesName(st.name, st.name, depMap) {
 			diags.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: st.file
 				line: st.line
 				message: "cyclic by-value struct dependency involving `" + st.name + "` is not valid in C; use a pointer handle instead"
@@ -1062,7 +1181,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 		if !ShouldExportFunc(fn, opts) { continue }
 		if fn.typeParams.Len() > 0 {
 			diags.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: fn.file
 				line: fn.line
 				message: "generic function `" + fn.name + "` cannot be exported across OpenHarmony NAPI C ABI"
@@ -1073,7 +1192,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 		let cSym = ResolveCSymbol(fn)
 		if !IsValidCIdent(cSym) {
 			diags.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: fn.file
 				line: fn.line
 				message: "invalid C export symbol `" + cSym + "` on function `" + fn.name + "`"
@@ -1089,7 +1208,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 			let p = fn.params[pi]
 			if p.isSelf {
 				diags.Push(gen.GenDiagnostic{
-					severity: "error"
+					severity: .Error
 					file: fn.file
 					line: fn.line
 					message: "method receiver `self` on `" + fn.name + "` cannot be directly exported as a free OpenHarmony NAPI symbol"
@@ -1099,7 +1218,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 			}
 			if p.isVariadic {
 				diags.Push(gen.GenDiagnostic{
-					severity: "error"
+					severity: .Error
 					file: fn.file
 					line: fn.line
 					message: "variadic parameter `" + p.name + "` on `" + fn.name + "` is not supported across OpenHarmony NAPI C ABI"
@@ -1173,7 +1292,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 				}
 				.Err(msg) => {
 					diags.Push(gen.GenDiagnostic{
-						severity: "error"
+						severity: .Error
 						file: fn.file
 						line: fn.line
 						message: "function `" + fn.name + "` parameter `" + rawPName + "`: " + msg
@@ -1192,7 +1311,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 			}
 			.Err(msg) => {
 				diags.Push(gen.GenDiagnostic{
-					severity: "error"
+					severity: .Error
 					file: fn.file
 					line: fn.line
 					message: "function `" + fn.name + "` return type: " + msg
@@ -1217,7 +1336,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 	for f in funcs {
 		if seenJsFuncs.Has(f.jsName) {
 			diags.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: f.file
 				line: f.line
 				message: "duplicate exported ArkTS function name `" + f.jsName + "`"
@@ -1226,7 +1345,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 		seenJsFuncs.Add(f.jsName)
 		if seenCSyms.Has(f.cSymbol) {
 			diags.Push(gen.GenDiagnostic{
-				severity: "error"
+				severity: .Error
 				file: f.file
 				line: f.line
 				message: "duplicate exported C symbol `" + f.cSymbol + "`"
@@ -1253,6 +1372,6 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 pub fun ExtractModelFromJson(snapshotJson: String, opts: Options) -> Result[ExtractResult, String] {
 	match gen.ParseSnapshot(snapshotJson) {
 		.Ok(snap) => .Ok(ExtractModel(snap, opts))
-		.Err(e) => .Err(e)
+		.Err(e) => .Err(e.ToString())
 	}
 }

@@ -32,7 +32,7 @@ Add `ohos-bridge` to your `lin.toml`:
 
 ```toml
 [dependencies]
-ohos_bridge = { pkg = "lin-community/ohos-bridge", version = "0.1.0" }
+ohos_bridge = { pkg = "lin-community/ohos-bridge", version = "0.1.1" }
 ```
 
 ---
