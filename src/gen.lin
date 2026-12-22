@@ -61,7 +61,7 @@ pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.GenOutput {
 	let extracted = ExtractModel(snap, opts)
 	var out = gen.GenOutput.New()
 	for d in extracted.diagnostics {
-		if d.severity == "error" {
+		if d.severity == .Error {
 			out.Error(d.file, d.line, d.message)
 		} else {
 			out.Warning(d.file, d.line, d.message)
@@ -91,16 +91,23 @@ fun ParentDirOf(path: String) -> String {
 	""
 }
 
+fun EmitResultCode(out: gen.GenOutput, outputDir: String, diagOutPath: String) -> I64 {
+	match out.EmitTo(outputDir, diagOutPath) {
+		.Ok(st) => st.ExitCode()
+		.Err(_) => 1
+	}
+}
+
 fun EmitDiagOnly(out: gen.GenOutput, diagOutPath: String) -> I64 {
-	out.EmitTo("", diagOutPath)
+	EmitResultCode(out, "", diagOutPath)
 }
 
 fun EmitOutputChecked(var out: gen.GenOutput, outputDir: String, diagOutPath: String) -> I64 {
 	for d in out.diagnostics {
-		if d.severity == "error" { return EmitDiagOnly(out, diagOutPath) }
+		if d.severity == .Error { return EmitDiagOnly(out, diagOutPath) }
 	}
 	if outputDir != "" && out.files.Len() > 0 {
-		if fs.Exists(outputDir) && !fs.IsDirectory(outputDir) {
+		if fs.Exists(outputDir) && !fs.IsDir(outputDir) {
 			out.Error(outputDir, 1, "failed to write OpenHarmony bridge output: \"" + outputDir + "\" is an existing file, not a directory")
 			return EmitDiagOnly(out, diagOutPath)
 		}
@@ -115,7 +122,7 @@ fun EmitOutputChecked(var out: gen.GenOutput, outputDir: String, diagOutPath: St
 			let fullPath = outputDir + "/" + relPath
 			let parent = ParentDirOf(fullPath)
 			if parent != "" {
-				if fs.Exists(parent) && !fs.IsDirectory(parent) {
+				if fs.Exists(parent) && !fs.IsDir(parent) {
 					out.Error(parent, 1, "failed to write OpenHarmony bridge file \"" + fullPath + "\": parent path \"" + parent + "\" is a file")
 					return EmitDiagOnly(out, diagOutPath)
 				}
@@ -129,7 +136,7 @@ fun EmitOutputChecked(var out: gen.GenOutput, outputDir: String, diagOutPath: St
 			}
 		}
 	}
-	let rc = out.EmitTo(outputDir, diagOutPath)
+	let rc = EmitResultCode(out, outputDir, diagOutPath)
 	if rc != 0 { return rc }
 	if outputDir != "" && out.files.Len() > 0 {
 		for relPath, _ in out.files {
@@ -154,8 +161,8 @@ pub fun RunInput(inp: gen.GenInput, opts: Options) -> I64 {
 		}
 		.Err(e) => {
 			var errOut = gen.GenOutput.New()
-			errOut.Error("lin.toml", 1, e)
-			errOut.EmitTo(inp.outputDir, inp.diagOutPath)
+			errOut.Error("lin.toml", 1, e.ToString())
+			EmitResultCode(errOut, inp.outputDir, inp.diagOutPath)
 		}
 	}
 }
@@ -269,7 +276,10 @@ fun ApplyCliAndEnvOverrides(baseOpts: Options, args: List[String]) -> CliConfig 
 /// Entrypoint helper for `lin.toml` `[[generators]]` (`phase = "sem"`) with custom default `Options`.
 /// Honors `LIN_GEN_*` compiler variables, `LIN_OHOS_*` overrides, and standalone CLI flags.
 pub fun RunCliWithOptions(defaultOpts: Options) -> I64 {
-	var inp = gen.ReadInput()
+	var inp = match gen.ReadInput() {
+		.Ok(v) => v
+		.Err(_) => return 1
+	}
 	let cli = ApplyCliAndEnvOverrides(defaultOpts, os.Args())
 	if inp.snapshotJson.Len() == 0 && cli.customSnapPath.Len() > 0 {
 		inp.snapshotPath = cli.customSnapPath

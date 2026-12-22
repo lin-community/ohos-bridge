@@ -78,7 +78,7 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		modAlias: "geom"
 		file: "src/geom.lin"
 		line: 5
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", []), MakeAttr("OhosExport", [MakeNamedArg("doc", "2D vector.")])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -86,7 +86,7 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 			line: 6
 			typ: "F64"
 			resolvedType: "F64"
-			vis: "pub"
+			vis: .Pub
 			isLet: true
 			attrs: []
 		}, gen.FieldInfo{
@@ -94,7 +94,7 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 			line: 7
 			typ: "F64"
 			resolvedType: "F64"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -102,7 +102,7 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 			line: 8
 			typ: "I32"
 			resolvedType: "I32"
-			vis: "private"
+			vis: .Private
 			isLet: false
 			attrs: [MakeAttr("OhosSkip", [])]
 		}]
@@ -115,7 +115,7 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/lib.lin"
 		line: 12
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_add_numbers")]), MakeAttr("OhosExport", [MakeNamedArg("doc", "Adds two 32-bit integers.")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -144,7 +144,7 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/lib.lin"
 		line: 22
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakeNamedArg("symbol", "lin_checksum")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -180,7 +180,7 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/lib.lin"
 		line: 34
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_greet")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -209,7 +209,7 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/lib.lin"
 		line: 45
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_scale_vec")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -238,7 +238,7 @@ fun TestModelExtractionStructAndByteSlicePairing(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/lib.lin"
 		line: 60
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("__internal")]), MakeAttr("OhosSkip", [])]
 		typeParams: []
 		params: []
@@ -476,7 +476,7 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 4
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("OhosExport", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -484,7 +484,7 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 			line: 5
 			typ: "List[String]"
 			resolvedType: "List[String]"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -497,7 +497,7 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 10
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("bad_string")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -519,7 +519,7 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 20
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("generic_op")])]
 		typeParams: ["T"]
 		params: []
@@ -534,7 +534,7 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 30
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("maybe_val")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -572,7 +572,7 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 	var foundOptionErr = false
 	var foundStructErr = false
 	for d in genOut.diagnostics {
-		t.Equal(d.severity, "error")
+		t.Equal(d.severity, gen.DiagnosticSeverity.Error)
 		if d.message.Contains("GC-managed Lin `String`") {
 			foundStringErr = true
 		}
@@ -603,7 +603,7 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/dup.lin"
 		line: 3
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("same_c_sym")])]
 		typeParams: []
 		params: []
@@ -617,7 +617,7 @@ fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/dup.lin"
 		line: 9
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("same_c_sym")])]
 		typeParams: []
 		params: []
@@ -644,7 +644,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 	let outDir = ".lin/tmp/ohos_bridge_gen_test"
 	let diagPath = ".lin/tmp/ohos_bridge_gen_diag.txt"
 	let inp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: outDir
 		inputs: []
@@ -669,7 +669,7 @@ fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
 
 	// Invalid snapshot JSON must report source-mapped error and exit with code 1.
 	let badInp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: outDir
 		inputs: []
@@ -738,7 +738,7 @@ fun TestP0OhosNamingAndLengthParamRegressions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/lib.lin"
 		line: 5
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_resize_buf")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -786,7 +786,7 @@ fun TestP0OhosNamingAndLengthParamRegressions(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/bad.lin"
 		line: 2
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_bad_str")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -815,7 +815,7 @@ fun TestP0OhosNamingAndLengthParamRegressions(t: ^testing.Test) {
 	// Exercise the real RunInput path with a serialized snapshot carrying the same validation error
 	let badJson = "{\"schemaVersion\":1,\"projectDir\":\"bad_ohos\",\"modules\":[],\"structs\":[],\"enums\":[],\"functions\":[{\"owner\":\"\",\"traitName\":\"\",\"name\":\"BadStr\",\"modAlias\":\"\",\"file\":\"src/bad.lin\",\"line\":2,\"vis\":\"pub\",\"attrs\":[{\"name\":\"Export\",\"modAlias\":\"\",\"line\":1,\"args\":[{\"name\":\"\",\"value\":\"lin_bad_str\"}]}],\"typeParams\":[],\"params\":[{\"name\":\"s\",\"type\":\"String\",\"resolvedType\":\"String\",\"isVar\":false,\"isSelf\":false,\"isVariadic\":false}],\"retType\":\"Unit\",\"resolvedRetType\":\"Unit\"}]}"
 	let badInp = gen.GenInput{
-		phase: "sem"
+		phase: .Sem
 		projectDir: "."
 		outputDir: outDir
 		inputs: []
@@ -1061,7 +1061,7 @@ fun TestE2ECrossCompileOhosTargetsSharedAndStatic(t: ^testing.Test) {
 	cmdSo.Arg(armSoPath)
 	match cmdSo.Output() {
 		.Ok(out) => {
-			t.Assert(out.Success(), "lin build --target aarch64-ohos --shared failed: " + out.stderr + out.stdout)
+			t.Assert(out.IsSuccess(), "lin build --target aarch64-ohos --shared failed: " + out.stderr + out.stdout)
 		}
 		.Err(e) => t.Fail("failed to execute lin compiler (" + linBin + "): " + e.message)
 	}
@@ -1094,7 +1094,7 @@ fun TestE2ECrossCompileOhosTargetsSharedAndStatic(t: ^testing.Test) {
 	cmdA.Arg(armAPath)
 	match cmdA.Output() {
 		.Ok(out) => {
-			t.Assert(out.Success(), "lin build --target aarch64-ohos --static failed: " + out.stderr + out.stdout)
+			t.Assert(out.IsSuccess(), "lin build --target aarch64-ohos --static failed: " + out.stderr + out.stdout)
 		}
 		.Err(e) => t.Fail("failed to execute lin compiler for static build: " + e.message)
 	}
@@ -1116,7 +1116,7 @@ fun TestE2ECrossCompileOhosTargetsSharedAndStatic(t: ^testing.Test) {
 	cmdRv.Arg(rvSoPath)
 	match cmdRv.Output() {
 		.Ok(out) => {
-			t.Assert(out.Success(), "lin build --target riscv64-ohos --shared failed: " + out.stderr + out.stdout)
+			t.Assert(out.IsSuccess(), "lin build --target riscv64-ohos --shared failed: " + out.stderr + out.stdout)
 		}
 		.Err(e) => t.Fail("failed to execute lin compiler for riscv64-ohos: " + e.message)
 	}
@@ -1136,7 +1136,7 @@ fun TestE2ECrossCompileOhosTargetsSharedAndStatic(t: ^testing.Test) {
 	cmdLa.Arg(laSoPath)
 	match cmdLa.Output() {
 		.Ok(out) => {
-			t.Assert(out.Success(), "lin build --target loongarch64-ohos --shared failed: " + out.stderr + out.stdout)
+			t.Assert(out.IsSuccess(), "lin build --target loongarch64-ohos --shared failed: " + out.stderr + out.stdout)
 		}
 		.Err(e) => t.Fail("failed to execute lin compiler for loongarch64-ohos: " + e.message)
 	}
@@ -1183,7 +1183,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/nested.lin"
 		line: 10
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -1191,7 +1191,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 11
 			typ: "Zeta"
 			resolvedType: "Zeta"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -1199,7 +1199,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 12
 			typ: "I32"
 			resolvedType: "I32"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -1209,7 +1209,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/nested.lin"
 		line: 20
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -1217,7 +1217,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 21
 			typ: "Zeta"
 			resolvedType: "Zeta"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -1225,7 +1225,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 22
 			typ: "Zeta"
 			resolvedType: "Zeta"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -1235,7 +1235,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/nested.lin"
 		line: 30
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -1243,7 +1243,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 31
 			typ: "F64"
 			resolvedType: "F64"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -1253,7 +1253,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/nested.lin"
 		line: 40
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -1261,7 +1261,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 41
 			typ: "*CChar"
 			resolvedType: "*CChar"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -1269,7 +1269,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 42
 			typ: "I32"
 			resolvedType: "I32"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -1279,7 +1279,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/nested.lin"
 		line: 50
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -1287,7 +1287,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 51
 			typ: "Alpha"
 			resolvedType: "Alpha"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -1295,7 +1295,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 52
 			typ: "Beta"
 			resolvedType: "Beta"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -1305,7 +1305,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/nested.lin"
 		line: 60
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -1313,7 +1313,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 61
 			typ: "I32"
 			resolvedType: "I32"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -1321,7 +1321,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			line: 62
 			typ: "*LinkedNode"
 			resolvedType: "*LinkedNode"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -1334,7 +1334,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/nested.lin"
 		line: 70
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_use_top")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -1419,7 +1419,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			modAlias: ""
 			file: "src/cyc.lin"
 			line: 3
-			vis: "pub"
+			vis: .Pub
 			attrs: [MakeAttr("ReprC", [])]
 			typeParams: []
 			fields: [gen.FieldInfo{
@@ -1427,7 +1427,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 				line: 4
 				typ: "SelfLoop"
 				resolvedType: "SelfLoop"
-				vis: "pub"
+				vis: .Pub
 				isLet: false
 				attrs: []
 			}]
@@ -1450,7 +1450,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			modAlias: ""
 			file: "src/cyc.lin"
 			line: 10
-			vis: "pub"
+			vis: .Pub
 			attrs: [MakeAttr("ReprC", [])]
 			typeParams: []
 			fields: [gen.FieldInfo{
@@ -1458,7 +1458,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 				line: 11
 				typ: "CycleB"
 				resolvedType: "CycleB"
-				vis: "pub"
+				vis: .Pub
 				isLet: false
 				attrs: []
 			}]
@@ -1467,7 +1467,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 			modAlias: ""
 			file: "src/cyc.lin"
 			line: 15
-			vis: "pub"
+			vis: .Pub
 			attrs: [MakeAttr("ReprC", [])]
 			typeParams: []
 			fields: [gen.FieldInfo{
@@ -1475,7 +1475,7 @@ fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
 				line: 16
 				typ: "CycleA"
 				resolvedType: "CycleA"
-				vis: "pub"
+				vis: .Pub
 				isLet: false
 				attrs: []
 			}]
@@ -1658,7 +1658,7 @@ fun TestRawPointerAlwaysUsesBigInt(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/ptr.lin"
 		line: 2
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("ReprC", [])]
 		typeParams: []
 		fields: [gen.FieldInfo{
@@ -1666,7 +1666,7 @@ fun TestRawPointerAlwaysUsesBigInt(t: ^testing.Test) {
 			line: 3
 			typ: "*CVoid"
 			resolvedType: "*CVoid"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -1674,7 +1674,7 @@ fun TestRawPointerAlwaysUsesBigInt(t: ^testing.Test) {
 			line: 4
 			typ: "*U8"
 			resolvedType: "*U8"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}, gen.FieldInfo{
@@ -1682,7 +1682,7 @@ fun TestRawPointerAlwaysUsesBigInt(t: ^testing.Test) {
 			line: 5
 			typ: "I64"
 			resolvedType: "I64"
-			vis: "pub"
+			vis: .Pub
 			isLet: false
 			attrs: []
 		}]
@@ -1695,7 +1695,7 @@ fun TestRawPointerAlwaysUsesBigInt(t: ^testing.Test) {
 		modAlias: ""
 		file: "src/ptr.lin"
 		line: 12
-		vis: "pub"
+		vis: .Pub
 		attrs: [MakeAttr("Export", [MakePosArg("lin_touch_ptr")])]
 		typeParams: []
 		params: [gen.ParamInfo{
@@ -1991,7 +1991,7 @@ fun TestGeneratedNapiCCompilesAndExecutesWithStub(t: ^testing.Test) {
 	ccObj.Arg(oPath)
 	match ccObj.Output() {
 		.Ok(out) => {
-			t.Assert(out.Success(), "strict C11 compile of generated NAPI C failed:\n" + out.stderr + out.stdout)
+			t.Assert(out.IsSuccess(), "strict C11 compile of generated NAPI C failed:\n" + out.stderr + out.stdout)
 		}
 		.Err(e) => t.Fail("failed to execute cc: " + e.message)
 	}
@@ -2382,7 +2382,7 @@ fun TestGeneratedNapiCCompilesAndExecutesWithStub(t: ^testing.Test) {
 	ccDriver.Arg(binPath)
 	match ccDriver.Output() {
 		.Ok(out) => {
-			t.Assert(out.Success(), "C driver harness compile failed:\n" + out.stderr + out.stdout)
+			t.Assert(out.IsSuccess(), "C driver harness compile failed:\n" + out.stderr + out.stdout)
 		}
 		.Err(e) => t.Fail("failed to compile C driver harness: " + e.message)
 	}
@@ -2390,7 +2390,7 @@ fun TestGeneratedNapiCCompilesAndExecutesWithStub(t: ^testing.Test) {
 	var runDriver = process.Command.New(binPath)
 	match runDriver.Output() {
 		.Ok(out) => {
-			t.Assert(out.Success(), "C driver harness execution failed:\n" + out.stderr + out.stdout)
+			t.Assert(out.IsSuccess(), "C driver harness execution failed:\n" + out.stderr + out.stdout)
 		}
 		.Err(e) => t.Fail("failed to execute C driver harness: " + e.message)
 	}
