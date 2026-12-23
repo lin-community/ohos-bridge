@@ -8,3 +8,5 @@ description_zh = "基于 std.gen 的纯 Lin OpenHarmony（ArkTS / Node-API）原
 license = "Apache-2.0"
 
 [dependencies]
+bridge_core = { pkg = "lin-community/bridge-core", version = ">=0.1.0" }
+gen_kit = { pkg = "lin-community/gen-kit", version = ">=0.1.0" }

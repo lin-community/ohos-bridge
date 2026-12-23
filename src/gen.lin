@@ -1,8 +1,8 @@
 //! `std.gen` (`phase = "sem"`) generator integration and CLI entrypoints for `ohos-bridge`.
 
-import std.fs
+import bridge_core
+import gen_kit
 import std.gen
-import std.os
 
 /// Renders all OpenHarmony bridge artifacts for `model` into a `relPath -> content` map.
 ///
@@ -77,113 +77,132 @@ pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.GenOutput {
 	out
 }
 
-fun ParentDirOf(path: String) -> String {
-	var slash = -1
-	var i = 0
-	for i < path.Len() {
-		let b = path.ByteAt(i)
-		if b == b'/' || b == b'\\' {
-			slash = i
-		}
-		i += 1
-	}
-	if slash > 0 { return path[0..slash] }
-	""
-}
-
-fun EmitDiagOnly(out: gen.GenOutput, diagOutPath: String) -> I64 {
-	match out.EmitTo("", diagOutPath) {
-		.Ok(st) => st.ExitCode()
-		.Err(e) => {
-			os.WriteStderr("ohos-bridge: failed to write diagnostics: " + e.ToString() + "\n")
-			1
-		}
+fun OhosEmitProfile() -> bridge_core.EmitProfile {
+	bridge_core.EmitProfile{
+		appName: "ohos-bridge"
+		platformLabel: "OpenHarmony bridge"
+		emitErrorDetail: "failed to write diagnostics"
+		diagErrorDetail: "failed to write diagnostics"
+		readInputErrorDetail: "failed to read generator input"
+		snapshotReadPolicy: .Stderr
+		snapshotReadDetail: "failed to read snapshot"
 	}
 }
 
-fun EmitOutputChecked(var out: gen.GenOutput, outputDir: String, diagOutPath: String) -> I64 {
-	for d in out.diagnostics {
-		if d.severity == .Error { return EmitDiagOnly(out, diagOutPath) }
+fun OhosCliBindings() -> List[bridge_core.CliBinding] {
+	[bridge_core.CliBinding{
+		key: "module"
+		flag: "--module"
+		envName: "LIN_OHOS_MODULE"
+		kind: .StringValue
+	}, bridge_core.CliBinding{
+		key: "package"
+		flag: "--package"
+		envName: "LIN_OHOS_PACKAGE"
+		kind: .StringValue
+	}, bridge_core.CliBinding{
+		key: "version"
+		flag: "--version"
+		envName: "LIN_OHOS_VERSION"
+		kind: .StringValue
+	}, bridge_core.CliBinding{
+		key: "lin_lib"
+		flag: "--lin-lib"
+		envName: "LIN_OHOS_LIN_LIB"
+		kind: .StringValue
+	}, bridge_core.CliBinding{
+		key: "i64"
+		flag: "--i64"
+		envName: "LIN_OHOS_I64"
+		kind: .StringValue
+	}, bridge_core.CliBinding{
+		key: "har_layout"
+		flag: ""
+		envName: "LIN_OHOS_HAR_LAYOUT"
+		kind: .BoolValue
+	}, bridge_core.CliBinding{
+		key: "har_layout"
+		flag: "--har-layout"
+		envName: ""
+		kind: .SetTrue
+	}, bridge_core.CliBinding{
+		key: "emit_templates"
+		flag: ""
+		envName: "LIN_OHOS_TEMPLATES"
+		kind: .BoolValue
+	}, bridge_core.CliBinding{
+		key: "emit_templates"
+		flag: "--templates"
+		envName: ""
+		kind: .SetTrue
+	}, bridge_core.CliBinding{
+		key: "include_all_export"
+		flag: "--only-ohos-export"
+		envName: ""
+		kind: .SetFalse
+	}, bridge_core.CliBinding{
+		key: "camel_case"
+		flag: "--no-camel"
+		envName: ""
+		kind: .SetFalse
+	}, bridge_core.CliBinding{
+		key: "emit_banner"
+		flag: "--no-banner"
+		envName: ""
+		kind: .SetFalse
+	}, bridge_core.CliBinding{
+		key: "out_dir_short"
+		flag: "-o"
+		envName: ""
+		kind: .StringValue
+	}]
+}
+
+fun ApplyScanToOptions(baseOpts: Options, scan: bridge_core.CliScan) -> Options {
+	var opts = baseOpts
+	if let .Some(v) = scan.StringOf("module") {
+		opts.moduleName = v
 	}
-	if outputDir != "" && out.files.Len() > 0 {
-		if fs.Exists(outputDir) && !fs.IsDir(outputDir) {
-			out.Error(outputDir, 1, "failed to write OpenHarmony bridge output: \"" + outputDir + "\" is an existing file, not a directory")
-			return EmitDiagOnly(out, diagOutPath)
-		}
-		match fs.EnsureDir(outputDir) {
-			.Ok(_) => {}
-			.Err(e) => {
-				out.Error(outputDir, 1, "failed to create OpenHarmony bridge output directory \"" + outputDir + "\": " + e.ToString())
-				return EmitDiagOnly(out, diagOutPath)
-			}
-		}
-		for relPath, _ in out.files {
-			let fullPath = outputDir + "/" + relPath
-			let parent = ParentDirOf(fullPath)
-			if parent != "" {
-				if fs.Exists(parent) && !fs.IsDir(parent) {
-					out.Error(parent, 1, "failed to write OpenHarmony bridge file \"" + fullPath + "\": parent path \"" + parent + "\" is a file")
-					return EmitDiagOnly(out, diagOutPath)
-				}
-				match fs.EnsureDir(parent) {
-					.Ok(_) => {}
-					.Err(e) => {
-						out.Error(parent, 1, "failed to create directory \"" + parent + "\" for \"" + relPath + "\": " + e.ToString())
-						return EmitDiagOnly(out, diagOutPath)
-					}
-				}
-			}
+	if let .Some(v) = scan.StringOf("package") {
+		opts.packageName = v
+	}
+	if let .Some(v) = scan.StringOf("version") {
+		opts.packageVersion = v
+	}
+	if let .Some(v) = scan.StringOf("lin_lib") {
+		opts.linLibName = v
+	}
+	if let .Some(v) = scan.StringOf("i64") {
+		let mode = gen_kit.AsciiLower(v)
+		if mode == "bigint" {
+			opts.i64AsBigInt = true
+		} else if mode == "number" {
+			opts.i64AsBigInt = false
 		}
 	}
-	let rc = match out.EmitTo(outputDir, diagOutPath) {
-		.Ok(st) => st.ExitCode()
-		.Err(e) => {
-			out.Error(outputDir, 1, "failed to write OpenHarmony bridge output: " + e.ToString())
-			return EmitDiagOnly(out, diagOutPath)
-		}
+	if let .Some(v) = scan.BoolOf("har_layout") {
+		opts.harLayout = v
 	}
-	if rc != 0 { return rc }
-	if outputDir != "" && out.files.Len() > 0 {
-		for relPath, _ in out.files {
-			let fullPath = outputDir + "/" + relPath
-			if !fs.Exists(fullPath) {
-				out.Error(fullPath, 1, "failed to write generated OpenHarmony bridge file \"" + fullPath + "\"")
-				return EmitDiagOnly(out, diagOutPath)
-			}
-		}
+	if let .Some(v) = scan.BoolOf("emit_templates") {
+		opts.emitTemplates = v
 	}
-	0
+	if let .Some(v) = scan.BoolOf("include_all_export") {
+		opts.includeAllExportAttrs = v
+	}
+	if let .Some(v) = scan.BoolOf("camel_case") {
+		opts.camelCaseJsNames = v
+	}
+	if let .Some(v) = scan.BoolOf("emit_banner") {
+		opts.emitBanner = v
+	}
+	opts
 }
 
 /// Executes the OpenHarmony bridge generator against an explicit `std.gen.GenInput` context,
 /// writing generated files (and cleaning up stale files from prior runs) plus diagnostics.
 /// Returns `0` on success or `1` if snapshot parsing or validation reported an error.
 pub fun RunInput(inp: gen.GenInput, opts: Options) -> I64 {
-	match gen.ParseSnapshot(inp.snapshotJson) {
-		.Ok(snap) => {
-			var out = BuildGenOutput(snap, opts)
-			EmitOutputChecked(var out, inp.outputDir, inp.diagOutPath)
-		}
-		.Err(e) => {
-			var errOut = gen.GenOutput.New()
-			errOut.Error("lin.toml", 1, e.ToString())
-			match errOut.EmitTo(inp.outputDir, inp.diagOutPath) {
-				.Ok(_) => 1
-				.Err(ioe) => {
-					os.WriteStderr("ohos-bridge: failed to write diagnostics: " + ioe.ToString() + "\n")
-					1
-				}
-			}
-		}
-	}
-}
-
-fun ParseBoolStr(raw: String, fallback: Bool) -> Bool {
-	match AsciiLower(raw.Trim()) {
-		"1" | "true" | "yes" | "on" => true
-		"0" | "false" | "no" | "off" => false
-		_ => fallback
-	}
+	bridge_core.RunInputChecked(inp, OhosEmitProfile(), (snap) => BuildGenOutput(snap, opts))
 }
 
 struct CliConfig {
@@ -193,93 +212,11 @@ struct CliConfig {
 }
 
 fun ApplyCliAndEnvOverrides(baseOpts: Options, args: List[String]) -> CliConfig {
-	var opts = baseOpts
-	var customSnapPath = ""
-	var customOutDir = ""
-
-	let envMod = os.Env("LIN_OHOS_MODULE").Trim()
-	if envMod.Len() > 0 {
-		opts.moduleName = envMod
-	}
-	let envPkg = os.Env("LIN_OHOS_PACKAGE").Trim()
-	if envPkg.Len() > 0 {
-		opts.packageName = envPkg
-	}
-	let envVer = os.Env("LIN_OHOS_VERSION").Trim()
-	if envVer.Len() > 0 {
-		opts.packageVersion = envVer
-	}
-	let envLinLib = os.Env("LIN_OHOS_LIN_LIB").Trim()
-	if envLinLib.Len() > 0 {
-		opts.linLibName = envLinLib
-	}
-	let envI64 = AsciiLower(os.Env("LIN_OHOS_I64").Trim())
-	if envI64 == "bigint" {
-		opts.i64AsBigInt = true
-	} else if envI64 == "number" {
-		opts.i64AsBigInt = false
-	}
-	let envHar = os.Env("LIN_OHOS_HAR_LAYOUT")
-	if envHar.Len() > 0 {
-		opts.harLayout = ParseBoolStr(envHar, opts.harLayout)
-	}
-	let envTpl = os.Env("LIN_OHOS_TEMPLATES")
-	if envTpl.Len() > 0 {
-		opts.emitTemplates = ParseBoolStr(envTpl, opts.emitTemplates)
-	}
-
-	var i = 1
-	for i < args.Len() {
-		let a = args[i]
-		if a == "--module" && i + 1 < args.Len() {
-			opts.moduleName = args[i + 1].Trim()
-			i += 2
-		} else if a == "--package" && i + 1 < args.Len() {
-			opts.packageName = args[i + 1].Trim()
-			i += 2
-		} else if a == "--version" && i + 1 < args.Len() {
-			opts.packageVersion = args[i + 1].Trim()
-			i += 2
-		} else if a == "--lin-lib" && i + 1 < args.Len() {
-			opts.linLibName = args[i + 1].Trim()
-			i += 2
-		} else if a == "--i64" && i + 1 < args.Len() {
-			let v = AsciiLower(args[i + 1].Trim())
-			if v == "bigint" {
-				opts.i64AsBigInt = true
-			} else if v == "number" {
-				opts.i64AsBigInt = false
-			}
-			i += 2
-		} else if a == "--snapshot" && i + 1 < args.Len() {
-			customSnapPath = args[i + 1].Trim()
-			i += 2
-		} else if (a == "--out-dir" || a == "-o") && i + 1 < args.Len() {
-			customOutDir = args[i + 1].Trim()
-			i += 2
-		} else if a == "--har-layout" {
-			opts.harLayout = true
-			i += 1
-		} else if a == "--templates" {
-			opts.emitTemplates = true
-			i += 1
-		} else if a == "--only-ohos-export" {
-			opts.includeAllExportAttrs = false
-			i += 1
-		} else if a == "--no-camel" {
-			opts.camelCaseJsNames = false
-			i += 1
-		} else if a == "--no-banner" {
-			opts.emitBanner = false
-			i += 1
-		} else {
-			i += 1
-		}
-	}
-
+	let scan = bridge_core.ScanCliAndEnv(args, OhosCliBindings())
+	let customOutDir = if scan.outputDir.Len() > 0 { scan.outputDir } else { scan.StringOf("out_dir_short") ?? "" }
 	CliConfig{
-		opts: opts
-		customSnapPath: customSnapPath
+		opts: ApplyScanToOptions(baseOpts, scan)
+		customSnapPath: scan.snapshotPath
 		customOutDir: customOutDir
 	}
 }
@@ -287,28 +224,7 @@ fun ApplyCliAndEnvOverrides(baseOpts: Options, args: List[String]) -> CliConfig 
 /// Entrypoint helper for `lin.toml` `[[generators]]` (`phase = "sem"`) with custom default `Options`.
 /// Honors `LIN_GEN_*` compiler variables, `LIN_OHOS_*` overrides, and standalone CLI flags.
 pub fun RunCliWithOptions(defaultOpts: Options) -> I64 {
-	var inp = match gen.ReadInput() {
-		.Ok(v) => v
-		.Err(e) => {
-			os.WriteStderr("ohos-bridge: failed to read generator input: " + e.ToString() + "\n")
-			return 1
-		}
-	}
-	let cli = ApplyCliAndEnvOverrides(defaultOpts, os.Args())
-	if inp.snapshotJson.Len() == 0 && cli.customSnapPath.Len() > 0 {
-		inp.snapshotPath = cli.customSnapPath
-		inp.snapshotJson = match fs.ReadText(cli.customSnapPath) {
-			.Ok(text) => text
-			.Err(e) => {
-				os.WriteStderr("ohos-bridge: failed to read snapshot \"" + cli.customSnapPath + "\": " + e.ToString() + "\n")
-				return 1
-			}
-		}
-	}
-	if cli.customOutDir.Len() > 0 {
-		inp.outputDir = cli.customOutDir
-	}
-	RunInput(inp, cli.opts)
+	bridge_core.RunGeneratorCli(OhosCliBindings(), OhosEmitProfile(), (snap, scan) => BuildGenOutput(snap, ApplyScanToOptions(defaultOpts, scan)))
 }
 
 /// Standard `pub fun Main() -> I64 { ohos_bridge.RunCli() }` entrypoint for `lin.toml` `[[generators]]` (`phase = "sem"`).

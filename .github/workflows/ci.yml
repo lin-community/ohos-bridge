@@ -41,6 +41,9 @@ jobs:
       - name: Verify toolchain
         run: lin --version
 
+      - name: Fetch dependencies
+        run: lin fetch .
+
       - name: Format check
         run: lin fmt --check .
 
@@ -48,10 +51,11 @@ jobs:
         run: lin check --deny-warnings .
 
       - name: Run tests
-        run: lin test --no-cache .
+        run: lin test --no-cache -v .
 
       - name: Run tests with race detector
-        run: lin test --no-cache --race .
+        if: runner.os == 'Linux'
+        run: lin test --no-cache --race -v .
 
       - name: Static OpenHarmony cross-compile smoke
         if: runner.os != 'Windows'

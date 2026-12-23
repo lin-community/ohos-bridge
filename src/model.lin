@@ -1,5 +1,7 @@
 //! Typed OpenHarmony (ArkTS / Node-API) bridge model and `std.gen` semantic snapshot extractor.
 
+import bridge_core
+import gen_kit
 import std.gen
 import std.strings
 
@@ -219,42 +221,6 @@ def ExtractResult {
 
 // --- Identifier & String Utilities ---
 
-@NoGC
-fun AsciiUpperByte(b: U8) -> U8 {
-	if b >= b'a' && b <= b'z' { return b - 32u8 }
-	b
-}
-
-@NoGC
-fun AsciiLowerByte(b: U8) -> U8 {
-	if b >= b'A' && b <= b'Z' { return b + 32u8 }
-	b
-}
-
-fun AsciiLower(s: String) -> String {
-	var firstUpper = -1
-	var i = 0
-	for i < s.Len() {
-		if s.ByteAt(i) >= b'A' && s.ByteAt(i) <= b'Z' {
-			firstUpper = i
-			break
-		}
-		i += 1
-	}
-	if firstUpper < 0 { return s }
-	let sb = StringBuilder.WithCapacity(s.Len())
-	var j = 0
-	for j < firstUpper {
-		sb.AppendByte(s.ByteAt(j))
-		j += 1
-	}
-	for j < s.Len() {
-		sb.AppendByte(AsciiLowerByte(s.ByteAt(j)))
-		j += 1
-	}
-	sb.Build()
-}
-
 /// Zero-allocation concatenated string-builder emission helpers (avoid temporary `a + b + c` strings).
 fun AppendParts2(sb: StringBuilder, p0: String, p1: String) {
 	sb.Append(p0)
@@ -345,171 +311,94 @@ fun EstimateArkTsCapacity(model: BridgeModel) -> I64 {
 	ClampCodegenCapacity(n)
 }
 
-@NoGC
-fun CompareStr(a: String, b: String) -> I64 {
-	let na = a.Len()
-	let nb = b.Len()
-	let lim = if na < nb { na } else { nb }
-	var i = 0
-	for i < lim {
-		let ba = a.ByteAt(i) as I64
-		let bb = b.ByteAt(i) as I64
-		if ba < bb { return -1 }
-		if ba > bb { return 1 }
-		i += 1
-	}
-	if na < nb { return -1 }
-	if na > nb { return 1 }
-	0
-}
-
-fun CompareNameFileLine(nameA: String, fileA: String, lineA: I64, nameB: String, fileB: String, lineB: I64) -> I64 {
-	let cn = CompareStr(nameA, nameB)
-	if cn != 0 { return cn }
-	let cf = CompareStr(fileA, fileB)
-	if cf != 0 { return cf }
-	if lineA < lineB { return -1 }
-	if lineA > lineB { return 1 }
-	0
-}
-
-@NoGC
-fun IsIdentStartByte(b: U8) -> Bool {
-	b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b == b'_'
-}
-
-@NoGC
-fun IsIdentContByte(b: U8) -> Bool {
-	IsIdentStartByte(b) || b >= b'0' && b <= b'9'
-}
-
 /// Returns `true` if `s` is a valid pure-ASCII C identifier.
 @NoGC
 pub fun IsValidCIdent(s: String) -> Bool {
-	if s.Len() == 0 { return false }
-	if !IsIdentStartByte(s.ByteAt(0)) { return false }
-	var i = 1
-	for i < s.Len() {
-		if !IsIdentContByte(s.ByteAt(i)) { return false }
-		i += 1
-	}
-	true
+	bridge_core.IsValidCSymbol(s)
 }
 
 /// Returns `true` if `ident` is a reserved C keyword.
 @NoGC
 pub fun IsReservedCKeyword(ident: String) -> Bool {
-	match ident {
-		"auto" | "break" | "case" | "char" | "const" | "continue" | "default" | "do" => true
-		"double" | "else" | "enum" | "extern" | "float" | "for" | "goto" | "if" => true
-		"inline" | "int" | "long" | "register" | "restrict" | "return" | "short" | "signed" => true
-		"sizeof" | "static" | "struct" | "switch" | "typedef" | "union" | "unsigned" | "void" => true
-		"volatile" | "while" | "bool" | "true" | "false" | "NULL" => true
-		_ => false
-	}
+	gen_kit.IsReservedCKeyword(ident)
 }
 
 /// Returns `true` if `ident` is a reserved ArkTS / TypeScript keyword.
 @NoGC
 pub fun IsReservedTsKeyword(ident: String) -> Bool {
-	match ident {
-		"arguments" | "await" | "break" | "case" | "catch" | "class" | "const" | "continue" => true
-		"debugger" | "default" | "delete" | "do" | "else" | "enum" | "eval" | "export" => true
-		"extends" | "false" | "finally" | "for" | "function" | "if" | "implements" | "import" => true
-		"in" | "instanceof" | "interface" | "let" | "new" | "null" | "package" | "private" => true
-		"protected" | "public" | "return" | "static" | "super" | "switch" | "this" | "throw" => true
-		"true" | "try" | "typeof" | "var" | "void" | "while" | "with" | "yield" => true
-		_ => false
-	}
+	gen_kit.IsReservedTsKeyword(ident)
 }
 
 /// Sanitizes an identifier for safe use in generated C code.
 pub fun SanitizeCIdent(raw: String) -> String {
-	let trimmed = raw.Trim()
-	if trimmed.Len() == 0 { return "arg" }
-	let sb = StringBuilder.New()
-	var i = 0
-	for i < trimmed.Len() {
-		let b = trimmed.ByteAt(i)
-		if i == 0 {
-			if IsIdentStartByte(b) {
-				sb.AppendByte(b)
-			} else if b >= b'0' && b <= b'9' {
-				sb.AppendByte(b'_')
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(b'_')
-			}
-		} else {
-			if IsIdentContByte(b) {
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(b'_')
-			}
-		}
-		i += 1
-	}
-	let cleaned = sb.Build()
-	if IsReservedCKeyword(cleaned) { return cleaned + "_" }
-	cleaned
+	gen_kit.SanitizeCIdent(raw)
 }
 
 /// Sanitizes an identifier for safe use in generated ArkTS / TypeScript code.
 pub fun SanitizeTsIdent(raw: String) -> String {
-	let trimmed = raw.Trim()
-	if trimmed.Len() == 0 { return "arg" }
-	let sb = StringBuilder.New()
-	var i = 0
-	for i < trimmed.Len() {
-		let b = trimmed.ByteAt(i)
-		if i == 0 {
-			if IsIdentStartByte(b) || b == b'$' {
-				sb.AppendByte(b)
-			} else if b >= b'0' && b <= b'9' {
-				sb.AppendByte(b'_')
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(b'_')
-			}
-		} else {
-			if IsIdentContByte(b) || b == b'$' {
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(b'_')
-			}
+	gen_kit.SanitizeTsIdent(raw)
+}
+
+fun FilterOhosPascalInput(raw: String) -> String {
+	let n = raw.Len()
+	var clean = true
+	var i: I64 = 0
+	for i < n {
+		let b = raw.ByteAt(i)
+		if !(gen_kit.IsAsciiIdentContByte(b) || b == b'_' || b == b'-' || b == b'.' || b == b'/') {
+			clean = false
+			break
 		}
 		i += 1
 	}
-	let cleaned = sb.Build()
-	if IsReservedTsKeyword(cleaned) { return cleaned + "_" }
-	cleaned
+	if clean { return raw }
+	let sb = StringBuilder.WithCapacity(n)
+	i = 0
+	for i < n {
+		let b = raw.ByteAt(i)
+		if gen_kit.IsAsciiIdentContByte(b) || b == b'_' || b == b'-' || b == b'.' || b == b'/' {
+			sb.AppendByte(b)
+		}
+		i += 1
+	}
+	sb.Build()
 }
 
 /// Converts a `snake_case`, `kebab-case`, or `camelCase` name into `PascalCase`.
 pub fun ToPascalCase(name: String) -> String {
-	let raw = name.Trim()
-	if raw.Len() == 0 { return "LinNative" }
-	let sb = StringBuilder.New()
-	var capNext = true
-	var i = 0
-	for i < raw.Len() {
+	let filtered = FilterOhosPascalInput(name.Trim())
+	gen_kit.ToPascalCaseWith(filtered, gen_kit.PascalOptions{
+		separators: "_-./"
+		lowercaseAcronyms: false
+		digitPrefix: "M"
+		keywordSuffix: ""
+		fallback: "LinNative"
+	})
+}
+
+fun FilterOhosCamelSeparated(raw: String) -> String {
+	let n = raw.Len()
+	var clean = true
+	var i: I64 = 0
+	for i < n {
 		let b = raw.ByteAt(i)
-		if b == b'_' || b == b'-' || b == b'.' || b == b'/' {
-			capNext = true
-		} else if IsIdentContByte(b) {
-			if capNext {
-				sb.AppendByte(AsciiUpperByte(b))
-				capNext = false
-			} else {
-				sb.AppendByte(b)
-			}
+		if !(gen_kit.IsAsciiIdentContByte(b) || b == b'_' || b == b'-') {
+			clean = false
+			break
 		}
 		i += 1
 	}
-	let out = sb.Build()
-	if out.Len() == 0 { return "LinNative" }
-	if out.ByteAt(0) >= b'0' && out.ByteAt(0) <= b'9' { return "M" + out }
-	out
+	if clean { return raw }
+	let sb = StringBuilder.WithCapacity(n)
+	i = 0
+	for i < n {
+		let b = raw.ByteAt(i)
+		if gen_kit.IsAsciiIdentContByte(b) || b == b'_' || b == b'-' {
+			sb.AppendByte(b)
+		}
+		i += 1
+	}
+	sb.Build()
 }
 
 /// Converts a `PascalCase` or `snake_case` name into idiomatic ArkTS `camelCase`.
@@ -517,56 +406,16 @@ pub fun ToPascalCase(name: String) -> String {
 pub fun ToCamelCase(name: String) -> String {
 	let raw = name.Trim()
 	if raw.Len() == 0 { return "fn_" }
-	if raw.Contains("_") || raw.Contains("-") {
-		let sb = StringBuilder.New()
-		var capNext = false
-		var wrote = false
-		var i = 0
-		for i < raw.Len() {
-			let b = raw.ByteAt(i)
-			if b == b'_' || b == b'-' {
-				if wrote {
-					capNext = true
-				}
-			} else if IsIdentContByte(b) {
-				if !wrote {
-					sb.AppendByte(AsciiLowerByte(b))
-					wrote = true
-					capNext = false
-				} else if capNext {
-					sb.AppendByte(AsciiUpperByte(b))
-					capNext = false
-				} else {
-					sb.AppendByte(AsciiLowerByte(b))
-				}
-			}
-			i += 1
-		}
-		let out = sb.Build()
-		if out.Len() == 0 { return "fn_" }
-		return SanitizeTsIdent(out)
-	}
-
-	let sb = StringBuilder.New()
-	var i = 0
-	for i < raw.Len() {
-		let b = raw.ByteAt(i)
-		if i == 0 && b >= b'A' && b <= b'Z' {
-			sb.AppendByte(AsciiLowerByte(b))
-		} else if b >= b'A' && b <= b'Z' && i > 0 && raw.ByteAt(i - 1) >= b'A' && raw.ByteAt(i - 1) <= b'Z' {
-			let nextIsLower = i + 1 < raw.Len() && raw.ByteAt(i + 1) >= b'a' && raw.ByteAt(i + 1) <= b'z'
-			if nextIsLower {
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(AsciiLowerByte(b))
-			}
-		} else {
-			sb.AppendByte(b)
-		}
-		i += 1
-	}
-	let out = sb.Build()
-	if out.Len() == 0 { return "fn_" }
+	let input = if raw.Contains("_") || raw.Contains("-") { FilterOhosCamelSeparated(raw) } else { raw }
+	let out = gen_kit.ToCamelCaseWith(input, gen_kit.CamelOptions{
+		separators: "_-"
+		acronymAware: true
+		lowercaseAcronyms: false
+		lowercaseSeparatedTail: true
+		digitPrefix: ""
+		keywordSuffix: ""
+		fallback: "fn_"
+	})
 	SanitizeTsIdent(out)
 }
 
@@ -577,7 +426,7 @@ pub fun SanitizeModuleName(name: String) -> String {
 	let sb = StringBuilder.New()
 	var i = 0
 	for i < raw.Len() {
-		let b = AsciiLowerByte(raw.ByteAt(i))
+		let b = gen_kit.ByteToAsciiLower(raw.ByteAt(i))
 		if b >= b'a' && b <= b'z' || b >= b'0' && b <= b'9' || b == b'_' {
 			if sb.Len() == 0 && b >= b'0' && b <= b'9' {
 				sb.AppendByte(b'_')
@@ -594,26 +443,6 @@ pub fun SanitizeModuleName(name: String) -> String {
 	if out.Len() == 0 { return "lin_native" }
 	if IsReservedCKeyword(out) { return out + "_mod" }
 	out
-}
-
-fun PathBaseName(path: String) -> String {
-	let norm = path.Replace("\\", "/").Trim()
-	var end = norm.Len()
-	for end > 0 && norm.ByteAt(end - 1) == b'/' {
-		end -= 1
-	}
-	if end == 0 { return "" }
-	let trimmed = norm[0..end]
-	var slash = -1
-	var i = 0
-	for i < trimmed.Len() {
-		if trimmed.ByteAt(i) == b'/' {
-			slash = i
-		}
-		i += 1
-	}
-	if slash >= 0 { return trimmed[slash + 1..trimmed.Len()] }
-	trimmed
 }
 
 fun EscapeCStr(s: String) -> String {
@@ -641,31 +470,10 @@ fun EscapeCStr(s: String) -> String {
 
 // --- Attribute Helpers ---
 
-fun AttrsHas(attrs: List[gen.AttrInfo], name: String) -> Bool {
-	for a in attrs {
-		if a.name == name { return true }
-	}
-	false
-}
-
-fun AttrsGet(attrs: List[gen.AttrInfo], name: String) -> ?gen.AttrInfo {
-	for a in attrs {
-		if a.name == name { return .Some(a) }
-	}
-	.None
-}
-
-fun ArgText(a: gen.AttrInfo, name: String, posIdx: I64) -> String {
-	match a.Arg(name, posIdx) {
-		.Some(v) => v
-		.None => ""
-	}
-}
-
 fun HasParamAnnotation(attrs: List[gen.AttrInfo], attrName: String, paramName: String) -> Bool {
 	for a in attrs {
 		if a.name == attrName {
-			let target = ArgText(a, "param", 0).Trim()
+			let target = bridge_core.AttrArgTrimmed(a, "param", 0)
 			if target == paramName && paramName.Len() > 0 { return true }
 		}
 	}
@@ -675,33 +483,11 @@ fun HasParamAnnotation(attrs: List[gen.AttrInfo], attrName: String, paramName: S
 fun HasReturnAnnotation(attrs: List[gen.AttrInfo], attrName: String) -> Bool {
 	for a in attrs {
 		if a.name == attrName {
-			let target = ArgText(a, "param", 0).Trim()
+			let target = bridge_core.AttrArgTrimmed(a, "param", 0)
 			if target == "" || target == "return" { return true }
 		}
 	}
 	false
-}
-
-fun ChooseTypeStr(resolved: String, raw: String) -> String {
-	if resolved.Trim().Len() > 0 { return resolved.Trim() }
-	raw.Trim()
-}
-
-fun StripModulePrefix(raw: String) -> String {
-	let s = raw.Trim()
-	var lastSep = -1
-	var i = 0
-	for i < s.Len() {
-		let b = s.ByteAt(i)
-		if b == b'.' || b == b':' {
-			lastSep = i
-		}
-		i += 1
-	}
-	if lastSep >= 0 && lastSep + 1 < s.Len() {
-		return s[lastSep + 1..s.Len()].Trim()
-	}
-	s
 }
 
 fun RegisterStructAlias(modAlias: String, origName: String, cName: String, aliases: Map[String, String]) {
@@ -717,7 +503,7 @@ fun RegisterStructAlias(modAlias: String, origName: String, cName: String, alias
 fun ResolveStructAlias(raw: String, aliases: Map[String, String]) -> ?String {
 	let trimmed = raw.Trim()
 	if aliases.Has(trimmed) { return .Some(aliases.GetOr(trimmed, trimmed)) }
-	let stripped = StripModulePrefix(trimmed)
+	let stripped = bridge_core.StripModulePrefix(trimmed)
 	if aliases.Has(stripped) { return .Some(aliases.GetOr(stripped, stripped)) }
 	.None
 }
@@ -733,7 +519,7 @@ fun IsBytePtrTypeStr(raw: String) -> Bool {
 		s = s[1..s.Len()].Trim()
 	}
 	if !s.StartsWith("*") { return false }
-	let inner = StripModulePrefix(s[1..s.Len()].Trim())
+	let inner = bridge_core.StripModulePrefix(s[1..s.Len()].Trim())
 	inner == "U8" || inner == "CUChar"
 }
 
@@ -745,9 +531,9 @@ fun IsCStringPtrTypeStr(raw: String) -> Bool {
 	if s.StartsWith("?") {
 		s = s[1..s.Len()].Trim()
 	}
-	if s == "CStr" || StripModulePrefix(s) == "CStr" { return true }
+	if s == "CStr" || bridge_core.StripModulePrefix(s) == "CStr" { return true }
 	if !s.StartsWith("*") { return false }
-	let inner = StripModulePrefix(s[1..s.Len()].Trim())
+	let inner = bridge_core.StripModulePrefix(s[1..s.Len()].Trim())
 	inner == "CChar"
 }
 
@@ -755,7 +541,7 @@ fun IsCStringPtrTypeStr(raw: String) -> Bool {
 /// Uses explicit exact names or underscore-delimited suffix word boundaries so words like
 /// `woolen` or `resize` are not misclassified as length parameters.
 pub fun IsLengthParamName(name: String) -> Bool {
-	let low = AsciiLower(name.Trim())
+	let low = gen_kit.AsciiLower(name.Trim())
 	if low == "len" || low == "length" || low == "size" || low == "count" || low == "n" || low == "bytelen" || low == "nbytes" {
 		return true
 	}
@@ -777,7 +563,7 @@ fun LengthCTypeForLinType(raw: String) -> String {
 	if s.StartsWith("var ") {
 		s = s[4..s.Len()].Trim()
 	}
-	match StripModulePrefix(s) {
+	match bridge_core.StripModulePrefix(s) {
 		"USize" | "CSize" => "size_t"
 		"ISize" | "CSSize" => "ptrdiff_t"
 		"I64" | "CLongLong" | "CLong" => "int64_t"
@@ -826,7 +612,7 @@ pub fun ParseOhosType(rawType: String, structAliases: Map[String, String], allow
 
 	// Raw pointers
 	if s.StartsWith("*") {
-		let inner = StripModulePrefix(s[1..s.Len()].Trim())
+		let inner = bridge_core.StripModulePrefix(s[1..s.Len()].Trim())
 		if inner == "CChar" { return .Ok(.Utf8String) }
 		if inner == "U8" || inner == "CUChar" {
 			if allowBytes { return .Ok(.Bytes) }
@@ -840,7 +626,7 @@ pub fun ParseOhosType(rawType: String, structAliases: Map[String, String], allow
 		return .Ok(.Struct(cName))
 	}
 
-	let short = StripModulePrefix(s)
+	let short = bridge_core.StripModulePrefix(s)
 	match short {
 		"Bool" => .Ok(.Bool)
 		"I8" | "CSChar" | "CChar" => .Ok(.I8)
@@ -868,7 +654,7 @@ fun SortOhosStructs(var items: List[OhosStruct]) {
 	for i < items.Len() {
 		let cur = items[i]
 		var j = i - 1
-		for j >= 0 && CompareNameFileLine(items[j].name, items[j].file, items[j].line, cur.name, cur.file, cur.line) > 0 {
+		for j >= 0 && bridge_core.CompareNameFileLine(items[j].name, items[j].file, items[j].line, cur.name, cur.file, cur.line) > 0 {
 			items[j + 1] = items[j]
 			j -= 1
 		}
@@ -882,7 +668,7 @@ fun SortOhosFuncs(var items: List[OhosFunc]) {
 	for i < items.Len() {
 		let cur = items[i]
 		var j = i - 1
-		for j >= 0 && CompareNameFileLine(items[j].jsName, items[j].file, items[j].line, cur.jsName, cur.file, cur.line) > 0 {
+		for j >= 0 && bridge_core.CompareNameFileLine(items[j].jsName, items[j].file, items[j].line, cur.jsName, cur.file, cur.line) > 0 {
 			items[j + 1] = items[j]
 			j -= 1
 		}
@@ -1023,32 +809,36 @@ pub fun TopoSortOhosStructs(structs: List[OhosStruct]) -> List[OhosStruct] {
 // --- Snapshot Extraction ---
 
 fun ShouldExportStruct(st: gen.StructInfo, opts: Options) -> Bool {
-	if AttrsHas(st.attrs, "OhosSkip") { return false }
-	if AttrsHas(st.attrs, "Attribute") && !AttrsHas(st.attrs, "OhosExport") {
+	if bridge_core.AttrsHas(st.attrs, "OhosSkip") { return false }
+	if bridge_core.AttrsHas(st.attrs, "Attribute") && !bridge_core.AttrsHas(st.attrs, "OhosExport") {
 		return false
 	}
-	if AttrsHas(st.attrs, "OhosExport") { return true }
-	if opts.includeReprCStructs && AttrsHas(st.attrs, "ReprC") { return true }
+	if bridge_core.AttrsHas(st.attrs, "OhosExport") { return true }
+	if opts.includeReprCStructs && bridge_core.AttrsHas(st.attrs, "ReprC") {
+		return true
+	}
 	false
 }
 
 fun ShouldExportFunc(fn: gen.FuncInfo, opts: Options) -> Bool {
-	if AttrsHas(fn.attrs, "OhosSkip") { return false }
-	if AttrsHas(fn.attrs, "OhosExport") { return true }
-	if opts.includeAllExportAttrs && AttrsHas(fn.attrs, "Export") { return true }
+	if bridge_core.AttrsHas(fn.attrs, "OhosSkip") { return false }
+	if bridge_core.AttrsHas(fn.attrs, "OhosExport") { return true }
+	if opts.includeAllExportAttrs && bridge_core.AttrsHas(fn.attrs, "Export") {
+		return true
+	}
 	false
 }
 
 fun ExtractOhosDoc(attrs: List[gen.AttrInfo]) -> String {
-	match AttrsGet(attrs, "OhosExport") {
-		.Some(a) => ArgText(a, "doc", 1).Trim()
+	match bridge_core.AttrsGet(attrs, "OhosExport") {
+		.Some(a) => bridge_core.AttrArgTrimmed(a, "doc", 1)
 		.None => ""
 	}
 }
 
 fun ResolveCSymbol(fn: gen.FuncInfo) -> String {
-	if let .Some(expAttr) = AttrsGet(fn.attrs, "Export") {
-		let sym = ArgText(expAttr, "symbol", 0).Trim()
+	if let .Some(expAttr) = bridge_core.AttrsGet(fn.attrs, "Export") {
+		let sym = bridge_core.AttrArgTrimmed(expAttr, "symbol", 0)
 		if sym.Len() > 0 { return sym }
 	}
 	if fn.owner.Len() > 0 { return fn.owner + "_" + fn.name }
@@ -1056,8 +846,8 @@ fun ResolveCSymbol(fn: gen.FuncInfo) -> String {
 }
 
 fun ResolveJsFuncName(fn: gen.FuncInfo, opts: Options) -> String {
-	if let .Some(oa) = AttrsGet(fn.attrs, "OhosExport") {
-		let custom = ArgText(oa, "name", 0).Trim()
+	if let .Some(oa) = bridge_core.AttrsGet(fn.attrs, "OhosExport") {
+		let custom = bridge_core.AttrArgTrimmed(oa, "name", 0)
 		if custom.Len() > 0 { return SanitizeTsIdent(custom) }
 	}
 	let base = if fn.owner.Len() > 0 { fn.owner + "_" + fn.name } else { fn.name }
@@ -1066,8 +856,8 @@ fun ResolveJsFuncName(fn: gen.FuncInfo, opts: Options) -> String {
 }
 
 fun ResolveStructExportName(st: gen.StructInfo) -> String {
-	if let .Some(oa) = AttrsGet(st.attrs, "OhosExport") {
-		let custom = ArgText(oa, "name", 0).Trim()
+	if let .Some(oa) = bridge_core.AttrsGet(st.attrs, "OhosExport") {
+		let custom = bridge_core.AttrArgTrimmed(oa, "name", 0)
 		if custom.Len() > 0 { return SanitizeCIdent(custom) }
 	}
 	SanitizeCIdent(st.name)
@@ -1077,7 +867,7 @@ fun ResolveStructExportName(st: gen.StructInfo) -> String {
 pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 	let diags: List[gen.GenDiagnostic] = []
 
-	let rawModName = if opts.moduleName.Trim().Len() > 0 { opts.moduleName.Trim() } else { PathBaseName(snap.projectDir) }
+	let rawModName = if opts.moduleName.Trim().Len() > 0 { opts.moduleName.Trim() } else { bridge_core.PathBaseName(snap.projectDir) }
 	let modName = SanitizeModuleName(rawModName)
 	let wrapperClass = ToPascalCase(modName)
 	let pkgName = if opts.packageName.Trim().Len() > 0 { opts.packageName.Trim() } else { "lib" + modName + ".so" }
@@ -1108,9 +898,9 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 		let expName = ResolveStructExportName(st)
 		let fields: List[OhosField] = []
 		for fld in st.fields {
-			if AttrsHas(fld.attrs, "OhosSkip") { continue }
-			let rawFt = ChooseTypeStr(fld.resolvedType, fld.typ)
-			let ftRes: Result[OhosType, String] = if AttrsHas(fld.attrs, "OhosString") && (IsBytePtrTypeStr(rawFt) || IsCStringPtrTypeStr(rawFt)) { .Ok(OhosType.Utf8String) } else { ParseOhosType(rawFt, structAliases, false, false) }
+			if bridge_core.AttrsHas(fld.attrs, "OhosSkip") { continue }
+			let rawFt = bridge_core.ChooseTypeStr(fld.resolvedType, fld.typ)
+			let ftRes: Result[OhosType, String] = if bridge_core.AttrsHas(fld.attrs, "OhosString") && (IsBytePtrTypeStr(rawFt) || IsCStringPtrTypeStr(rawFt)) { .Ok(OhosType.Utf8String) } else { ParseOhosType(rawFt, structAliases, false, false) }
 			match ftRes {
 				.Ok(ohosFt) => {
 					let fName = SanitizeTsIdent(fld.name)
@@ -1227,7 +1017,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 				continue
 			}
 
-			let rawPt = ChooseTypeStr(p.resolvedType, p.typ)
+			let rawPt = bridge_core.ChooseTypeStr(p.resolvedType, p.typ)
 			let rawPName = if p.name.Trim().Len() > 0 { p.name.Trim() } else { "arg" + pi.ToString() }
 			let baseName = SanitizeTsIdent(rawPName)
 			var finalName = baseName
@@ -1260,7 +1050,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 				var lenCType = ""
 				if pi + 1 < fn.params.Len() {
 					let nextP = fn.params[pi + 1]
-					let nextRawPt = ChooseTypeStr(nextP.resolvedType, nextP.typ)
+					let nextRawPt = bridge_core.ChooseTypeStr(nextP.resolvedType, nextP.typ)
 					let candLenC = LengthCTypeForLinType(nextRawPt)
 					if candLenC.Len() > 0 && IsLengthParamName(nextP.name) {
 						paired = true
@@ -1302,7 +1092,7 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 			pi += 1
 		}
 
-		let rawRt = ChooseTypeStr(fn.resolvedRetType, fn.retType)
+		let rawRt = bridge_core.ChooseTypeStr(fn.resolvedRetType, fn.retType)
 		let retRes: Result[OhosType, String] = if HasReturnAnnotation(fn.attrs, "OhosString") && (IsBytePtrTypeStr(rawRt) || IsCStringPtrTypeStr(rawRt)) { .Ok(OhosType.Utf8String) } else { ParseOhosType(rawRt, structAliases, true, false) }
 		var resolvedRet = OhosType.Void
 		match retRes {
