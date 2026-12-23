@@ -1,6 +1,6 @@
 [package]
 name = "ohos-bridge"
-version = "0.1.3"
+version = "0.1.4"
 lin = ">=0.20.0"
 entry = "src"
 description = "Pure-Lin OpenHarmony (ArkTS / Node-API) native bridge code generator with std.gen integration."
