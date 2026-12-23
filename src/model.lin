@@ -1228,15 +1228,15 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 			}
 
 			let rawPt = ChooseTypeStr(p.resolvedType, p.typ)
-			let rawPName = if p.name.Trim().Len() > 0 { p.name.Trim() } else { "arg" + I64ToString(pi) }
+			let rawPName = if p.name.Trim().Len() > 0 { p.name.Trim() } else { "arg" + pi.ToString() }
 			let baseName = SanitizeTsIdent(rawPName)
 			var finalName = baseName
 			if usedParamNames.Has(finalName) {
 				var suffix = 1
-				for usedParamNames.Has(baseName + "_" + I64ToString(suffix)) {
+				for usedParamNames.Has(baseName + "_" + suffix.ToString()) {
 					suffix += 1
 				}
-				finalName = baseName + "_" + I64ToString(suffix)
+				finalName = baseName + "_" + suffix.ToString()
 			}
 			usedParamNames.Add(finalName)
 

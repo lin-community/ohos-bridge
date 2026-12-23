@@ -583,7 +583,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 			sb.Append("        return NULL;\n")
 			sb.Append("    }\n")
 		} else {
-			let argcStr = I64ToString(argcExpected)
+			let argcStr = argcExpected.ToString()
 			AppendParts3(sb, "    size_t argc = ", argcStr, ";\n")
 			AppendParts3(sb, "    napi_value argv[", argcStr, "];\n")
 			sb.Append("    if (napi_get_cb_info(env, info, &argc, argv, NULL, NULL) != napi_ok) {\n")
@@ -601,7 +601,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 		// Pre-declare parameter variables so `goto cleanup;` never skips initialization.
 		var pi = 0
 		for p in f.params {
-			let vName = "arg_" + I64ToString(pi)
+			let vName = "arg_" + pi.ToString()
 			match p.typ {
 				.Utf8String => {
 					AppendParts3(sb, "    char *", vName, " = NULL;\n")
@@ -634,8 +634,8 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 		// Extract & validate each argument
 		pi = 0
 		for p in f.params {
-			let vName = "arg_" + I64ToString(pi)
-			let argvExpr = "argv[" + I64ToString(pi) + "]"
+			let vName = "arg_" + pi.ToString()
+			let argvExpr = "argv[" + pi.ToString() + "]"
 			let label = f.jsName + "(" + p.name + ")"
 			match p.typ {
 				.Bytes => {
@@ -655,7 +655,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 		pi = 0
 		var argOutIdx = 0
 		for p in f.params {
-			let vName = "arg_" + I64ToString(pi)
+			let vName = "arg_" + pi.ToString()
 			if argOutIdx > 0 {
 				callArgs.Append(", ")
 			}
@@ -703,7 +703,7 @@ pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String {
 			sb.Append("cleanup:\n")
 			pi = 0
 			for p in f.params {
-				let vName = "arg_" + I64ToString(pi)
+				let vName = "arg_" + pi.ToString()
 				match p.typ {
 					.Utf8String => {
 						AppendParts3(sb, "    free(", vName, ");\n")
