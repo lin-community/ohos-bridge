@@ -1,0 +1,254 @@
+//! Identifier validation, sanitization, casing, and StringBuilder capacity helpers for `ohos-bridge`.
+
+import bridge_core
+import gen_kit
+import std.strings
+
+// --- Identifier & String Utilities ---
+
+/// Zero-allocation concatenated string-builder emission helpers (avoid temporary `a + b + c` strings).
+fun AppendParts2(sb: StringBuilder, p0: String, p1: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+}
+
+fun AppendParts3(sb: StringBuilder, p0: String, p1: String, p2: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+}
+
+fun AppendParts4(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+}
+
+fun AppendParts5(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+	sb.Append(p4)
+}
+
+fun AppendParts6(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String, p5: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+	sb.Append(p4)
+	sb.Append(p5)
+}
+
+fun AppendParts7(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String, p5: String, p6: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+	sb.Append(p4)
+	sb.Append(p5)
+	sb.Append(p6)
+}
+
+fun AppendParts8(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String, p5: String, p6: String, p7: String) {
+	sb.Append(p0)
+	sb.Append(p1)
+	sb.Append(p2)
+	sb.Append(p3)
+	sb.Append(p4)
+	sb.Append(p5)
+	sb.Append(p6)
+	sb.Append(p7)
+}
+
+const CODEGEN_CAP_MIN: I64 = 256
+const CODEGEN_CAP_MAX: I64 = 8388608
+
+fun ClampCodegenCapacity(est: I64) -> I64 {
+	if est < CODEGEN_CAP_MIN { return CODEGEN_CAP_MIN }
+	if est > CODEGEN_CAP_MAX { return CODEGEN_CAP_MAX }
+	est
+}
+
+/// Estimates the NAPI C source byte size for upfront `StringBuilder` capacity reservation.
+fun EstimateNapiCapacity(model: BridgeModel) -> I64 {
+	var n: I64 = 2048
+	for st in model.structs {
+		n = n + 320 + st.fields.Len() * 420
+	}
+	for f in model.functions {
+		n = n + 1100 + f.params.Len() * 620
+	}
+	ClampCodegenCapacity(n)
+}
+
+/// Estimates the ArkTS declaration/wrapper source byte size for upfront capacity reservation.
+fun EstimateArkTsCapacity(model: BridgeModel) -> I64 {
+	var n: I64 = 512
+	for st in model.structs {
+		n = n + 180 + st.fields.Len() * 96
+	}
+	for f in model.functions {
+		n = n + 220 + f.params.Len() * 48
+	}
+	ClampCodegenCapacity(n)
+}
+
+/// Returns `true` if `s` is a valid pure-ASCII C identifier.
+@NoGC
+pub fun IsValidCIdent(s: String) -> Bool {
+	bridge_core.IsValidCSymbol(s)
+}
+
+/// Returns `true` if `ident` is a reserved C keyword.
+@NoGC
+pub fun IsReservedCKeyword(ident: String) -> Bool {
+	gen_kit.IsReservedCKeyword(ident)
+}
+
+/// Returns `true` if `ident` is a reserved ArkTS / TypeScript keyword.
+@NoGC
+pub fun IsReservedTsKeyword(ident: String) -> Bool {
+	gen_kit.IsReservedTsKeyword(ident)
+}
+
+/// Sanitizes an identifier for safe use in generated C code.
+pub fun SanitizeCIdent(raw: String) -> String {
+	gen_kit.SanitizeCIdent(raw)
+}
+
+/// Sanitizes an identifier for safe use in generated ArkTS / TypeScript code.
+pub fun SanitizeTsIdent(raw: String) -> String {
+	gen_kit.SanitizeTsIdent(raw)
+}
+
+fun FilterOhosPascalInput(raw: String) -> String {
+	let n = raw.Len()
+	var clean = true
+	var i: I64 = 0
+	for i < n {
+		let b = raw.ByteAt(i)
+		if !(gen_kit.IsAsciiIdentContByte(b) || b == b'_' || b == b'-' || b == b'.' || b == b'/') {
+			clean = false
+			break
+		}
+		i += 1
+	}
+	if clean { return raw }
+	let sb = StringBuilder.WithCapacity(n)
+	i = 0
+	for i < n {
+		let b = raw.ByteAt(i)
+		if gen_kit.IsAsciiIdentContByte(b) || b == b'_' || b == b'-' || b == b'.' || b == b'/' {
+			sb.AppendByte(b)
+		}
+		i += 1
+	}
+	sb.Build()
+}
+
+/// Converts a `snake_case`, `kebab-case`, or `camelCase` name into `PascalCase`.
+pub fun ToPascalCase(name: String) -> String {
+	let filtered = FilterOhosPascalInput(name.Trim())
+	gen_kit.ToPascalCaseWith(filtered, gen_kit.PascalOptions{
+		separators: "_-./"
+		lowercaseAcronyms: false
+		digitPrefix: "M"
+		keywordSuffix: ""
+		fallback: "LinNative"
+	})
+}
+
+fun FilterOhosCamelSeparated(raw: String) -> String {
+	let n = raw.Len()
+	var clean = true
+	var i: I64 = 0
+	for i < n {
+		let b = raw.ByteAt(i)
+		if !(gen_kit.IsAsciiIdentContByte(b) || b == b'_' || b == b'-') {
+			clean = false
+			break
+		}
+		i += 1
+	}
+	if clean { return raw }
+	let sb = StringBuilder.WithCapacity(n)
+	i = 0
+	for i < n {
+		let b = raw.ByteAt(i)
+		if gen_kit.IsAsciiIdentContByte(b) || b == b'_' || b == b'-' {
+			sb.AppendByte(b)
+		}
+		i += 1
+	}
+	sb.Build()
+}
+
+/// Converts a `PascalCase` or `snake_case` name into idiomatic ArkTS `camelCase`.
+/// Handles leading uppercase acronym runs (e.g. `HTTPGet` -> `httpGet`, `ID` -> `id`, `URLParser` -> `urlParser`).
+pub fun ToCamelCase(name: String) -> String {
+	let raw = name.Trim()
+	if raw.Len() == 0 { return "fn_" }
+	let input = if raw.Contains("_") || raw.Contains("-") { FilterOhosCamelSeparated(raw) } else { raw }
+	let out = gen_kit.ToCamelCaseWith(input, gen_kit.CamelOptions{
+		separators: "_-"
+		acronymAware: true
+		lowercaseAcronyms: false
+		lowercaseSeparatedTail: true
+		digitPrefix: ""
+		keywordSuffix: ""
+		fallback: "fn_"
+	})
+	SanitizeTsIdent(out)
+}
+
+/// Normalizes a module name into a valid lowercase C/SO identifier (`[a-z_][a-z0-9_]*`).
+pub fun SanitizeModuleName(name: String) -> String {
+	let raw = name.Trim()
+	if raw.Len() == 0 { return "lin_native" }
+	let sb = StringBuilder.New()
+	var i = 0
+	for i < raw.Len() {
+		let b = gen_kit.ByteToAsciiLower(raw.ByteAt(i))
+		if b >= b'a' && b <= b'z' || b >= b'0' && b <= b'9' || b == b'_' {
+			if sb.Len() == 0 && b >= b'0' && b <= b'9' {
+				sb.AppendByte(b'_')
+			}
+			sb.AppendByte(b)
+		} else if b == b'-' || b == b'.' || b == b' ' {
+			if sb.Len() > 0 {
+				sb.AppendByte(b'_')
+			}
+		}
+		i += 1
+	}
+	let out = sb.Build()
+	if out.Len() == 0 { return "lin_native" }
+	if IsReservedCKeyword(out) { return out + "_mod" }
+	out
+}
+
+fun EscapeCStr(s: String) -> String {
+	let sb = StringBuilder.WithCapacity(s.Len() + 8)
+	var i = 0
+	for i < s.Len() {
+		let b = s.ByteAt(i)
+		if b == b'"' {
+			sb.Append("\\\"")
+		} else if b == b'\\' {
+			sb.Append("\\\\")
+		} else if b == b'\n' {
+			sb.Append("\\n")
+		} else if b == b'\r' {
+			sb.Append("\\r")
+		} else if b == b'\t' {
+			sb.Append("\\t")
+		} else {
+			sb.AppendByte(b)
+		}
+		i += 1
+	}
+	sb.Build()
+}

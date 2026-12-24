@@ -1,0 +1,338 @@
+//! Node-API (NAPI) value marshaling emitters and model introspection helpers.
+
+import std.strings
+
+fun ModelUsesBytes(model: BridgeModel) -> Bool {
+	for f in model.functions {
+		for p in f.params {
+			match p.typ {
+				.Bytes => return true
+				_ => {}
+			}
+		}
+	}
+	false
+}
+
+fun FindStructByName(model: BridgeModel, name: String) -> ?OhosStruct {
+	for st in model.structs {
+		if st.name == name || st.cName == name { return .Some(st) }
+	}
+	.None
+}
+
+fun ResolveStructCName(model: BridgeModel, name: String) -> String {
+	match FindStructByName(model, name) {
+		.Some(st) => st.cName
+		.None => name
+	}
+}
+
+fun StructHasUtf8FieldRec(model: BridgeModel, st: OhosStruct, visited: Set[String]) -> Bool {
+	if visited.Has(st.name) { return false }
+	visited.Add(st.name)
+	for fld in st.fields {
+		match fld.typ {
+			.Utf8String => return true
+			.Struct(nestedName) => {
+				if let .Some(nested) = FindStructByName(model, nestedName) {
+					if StructHasUtf8FieldRec(model, nested, visited) { return true }
+				}
+			}
+			_ => {}
+		}
+	}
+	false
+}
+
+fun StructHasUtf8Field(model: BridgeModel, st: OhosStruct) -> Bool {
+	let visited: Set[String] = []
+	StructHasUtf8FieldRec(model, st, visited)
+}
+
+fun ModelUsesUtf8Input(model: BridgeModel) -> Bool {
+	for f in model.functions {
+		for p in f.params {
+			match p.typ {
+				.Utf8String => return true
+				.Struct(sName) => {
+					if let .Some(st) = FindStructByName(model, sName) {
+						if StructHasUtf8Field(model, st) { return true }
+					}
+				}
+				_ => {}
+			}
+		}
+	}
+	for st in model.structs {
+		if StructHasUtf8Field(model, st) { return true }
+	}
+	false
+}
+
+fun EmitScalarFromJs(model: BridgeModel, sb: StringBuilder, indent: String, valExpr: String, targetExpr: String, typ: OhosType, opts: Options, label: String, onFail: String) {
+	let escLabel = EscapeCStr(label)
+	match typ {
+		.Bool => {
+			AppendParts2(sb, indent, "{\n")
+			AppendParts2(sb, indent, "    napi_valuetype _vt = napi_undefined;\n")
+			AppendParts4(sb, indent, "    if (napi_typeof(env, ", valExpr, ", &_vt) != napi_ok || _vt != napi_boolean) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected boolean\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts6(sb, indent, "    if (napi_get_value_bool(env, ", valExpr, ", &(", targetExpr, ")) != napi_ok) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": failed to read boolean\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.I8 | .I16 | .I32 => {
+			AppendParts2(sb, indent, "{\n")
+			AppendParts2(sb, indent, "    napi_valuetype _vt = napi_undefined;\n")
+			AppendParts2(sb, indent, "    int32_t _v32 = 0;\n")
+			AppendParts4(sb, indent, "    if (napi_typeof(env, ", valExpr, ", &_vt) != napi_ok || _vt != napi_number) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected number\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts4(sb, indent, "    if (napi_get_value_int32(env, ", valExpr, ", &_v32) != napi_ok) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": failed to read int32\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts6(sb, indent, "    ", targetExpr, " = (", typ.CType(), ")_v32;\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.U8 | .U16 | .U32 => {
+			AppendParts2(sb, indent, "{\n")
+			AppendParts2(sb, indent, "    napi_valuetype _vt = napi_undefined;\n")
+			AppendParts2(sb, indent, "    uint32_t _u32 = 0;\n")
+			AppendParts4(sb, indent, "    if (napi_typeof(env, ", valExpr, ", &_vt) != napi_ok || _vt != napi_number) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected number\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts4(sb, indent, "    if (napi_get_value_uint32(env, ", valExpr, ", &_u32) != napi_ok) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": failed to read uint32\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts6(sb, indent, "    ", targetExpr, " = (", typ.CType(), ")_u32;\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.I64 => {
+			if opts.i64AsBigInt {
+				AppendParts2(sb, indent, "{\n")
+				AppendParts2(sb, indent, "    napi_valuetype _vt = napi_undefined;\n")
+				AppendParts2(sb, indent, "    bool _lossless = false;\n")
+				AppendParts4(sb, indent, "    if (napi_typeof(env, ", valExpr, ", &_vt) != napi_ok || _vt != napi_bigint) {\n")
+				AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected bigint\");\n")
+				AppendParts4(sb, indent, "        ", onFail, "\n")
+				AppendParts2(sb, indent, "    }\n")
+				AppendParts6(sb, indent, "    if (napi_get_value_bigint_int64(env, ", valExpr, ", &(", targetExpr, "), &_lossless) != napi_ok) {\n")
+				AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": failed to read bigint int64\");\n")
+				AppendParts4(sb, indent, "        ", onFail, "\n")
+				AppendParts2(sb, indent, "    }\n")
+				AppendParts2(sb, indent, "}\n")
+			} else {
+				AppendParts2(sb, indent, "{\n")
+				AppendParts2(sb, indent, "    napi_valuetype _vt = napi_undefined;\n")
+				AppendParts4(sb, indent, "    if (napi_typeof(env, ", valExpr, ", &_vt) != napi_ok || _vt != napi_number) {\n")
+				AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected number\");\n")
+				AppendParts4(sb, indent, "        ", onFail, "\n")
+				AppendParts2(sb, indent, "    }\n")
+				AppendParts6(sb, indent, "    if (napi_get_value_int64(env, ", valExpr, ", &(", targetExpr, ")) != napi_ok) {\n")
+				AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": failed to read int64\");\n")
+				AppendParts4(sb, indent, "        ", onFail, "\n")
+				AppendParts2(sb, indent, "    }\n")
+				AppendParts2(sb, indent, "}\n")
+			}
+		}
+		.U64 => {
+			if opts.i64AsBigInt {
+				AppendParts2(sb, indent, "{\n")
+				AppendParts2(sb, indent, "    napi_valuetype _vt = napi_undefined;\n")
+				AppendParts2(sb, indent, "    bool _lossless = false;\n")
+				AppendParts4(sb, indent, "    if (napi_typeof(env, ", valExpr, ", &_vt) != napi_ok || _vt != napi_bigint) {\n")
+				AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected bigint\");\n")
+				AppendParts4(sb, indent, "        ", onFail, "\n")
+				AppendParts2(sb, indent, "    }\n")
+				AppendParts6(sb, indent, "    if (napi_get_value_bigint_uint64(env, ", valExpr, ", &(", targetExpr, "), &_lossless) != napi_ok) {\n")
+				AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": failed to read bigint uint64\");\n")
+				AppendParts4(sb, indent, "        ", onFail, "\n")
+				AppendParts2(sb, indent, "    }\n")
+				AppendParts2(sb, indent, "}\n")
+			} else {
+				AppendParts2(sb, indent, "{\n")
+				AppendParts2(sb, indent, "    napi_valuetype _vt = napi_undefined;\n")
+				AppendParts2(sb, indent, "    int64_t _i64 = 0;\n")
+				AppendParts4(sb, indent, "    if (napi_typeof(env, ", valExpr, ", &_vt) != napi_ok || _vt != napi_number) {\n")
+				AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected number\");\n")
+				AppendParts4(sb, indent, "        ", onFail, "\n")
+				AppendParts2(sb, indent, "    }\n")
+				AppendParts4(sb, indent, "    if (napi_get_value_int64(env, ", valExpr, ", &_i64) != napi_ok || _i64 < 0) {\n")
+				AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected non-negative uint64\");\n")
+				AppendParts4(sb, indent, "        ", onFail, "\n")
+				AppendParts2(sb, indent, "    }\n")
+				AppendParts4(sb, indent, "    ", targetExpr, " = (uint64_t)_i64;\n")
+				AppendParts2(sb, indent, "}\n")
+			}
+		}
+		.F32 | .F64 => {
+			AppendParts2(sb, indent, "{\n")
+			AppendParts2(sb, indent, "    napi_valuetype _vt = napi_undefined;\n")
+			AppendParts2(sb, indent, "    double _f64 = 0.0;\n")
+			AppendParts4(sb, indent, "    if (napi_typeof(env, ", valExpr, ", &_vt) != napi_ok || _vt != napi_number) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected number\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts4(sb, indent, "    if (napi_get_value_double(env, ", valExpr, ", &_f64) != napi_ok) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": failed to read double\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts6(sb, indent, "    ", targetExpr, " = (", typ.CType(), ")_f64;\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Handle => {
+			AppendParts2(sb, indent, "{\n")
+			AppendParts2(sb, indent, "    napi_valuetype _vt = napi_undefined;\n")
+			AppendParts2(sb, indent, "    uint64_t _ptr = 0;\n")
+			AppendParts2(sb, indent, "    bool _lossless = false;\n")
+			AppendParts4(sb, indent, "    if (napi_typeof(env, ", valExpr, ", &_vt) != napi_ok || _vt != napi_bigint) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": expected bigint handle\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts4(sb, indent, "    if (napi_get_value_bigint_uint64(env, ", valExpr, ", &_ptr, &_lossless) != napi_ok || !_lossless) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINVAL\", \"", escLabel, ": failed to read uint64 handle\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts4(sb, indent, "    ", targetExpr, " = (void *)(uintptr_t)_ptr;\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Utf8String => {
+			AppendParts6(sb, indent, "if (!ohos_extract_utf8(env, ", valExpr, ", &(", targetExpr, "))) {\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Struct(sName) => {
+			let cName = ResolveStructCName(model, sName)
+			AppendParts8(sb, indent, "if (!ohos_from_js_", cName, "(env, ", valExpr, ", &(", targetExpr, "))) {\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Void | .Bytes => {}
+	}
+}
+
+fun EmitValueToJs(model: BridgeModel, sb: StringBuilder, indent: String, srcExpr: String, outJsVar: String, typ: OhosType, opts: Options, label: String, onFail: String) {
+	let escLabel = EscapeCStr(label)
+	match typ {
+		.Void => {
+			AppendParts4(sb, indent, "if (napi_get_undefined(env, &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(sb, indent, "    napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create undefined\");\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Bool => {
+			AppendParts6(sb, indent, "if (napi_get_boolean(env, ", srcExpr, ", &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(sb, indent, "    napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create boolean\");\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.I8 | .I16 | .I32 => {
+			AppendParts6(sb, indent, "if (napi_create_int32(env, (int32_t)(", srcExpr, "), &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(sb, indent, "    napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create int32\");\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.U8 | .U16 | .U32 => {
+			AppendParts6(sb, indent, "if (napi_create_uint32(env, (uint32_t)(", srcExpr, "), &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(sb, indent, "    napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create uint32\");\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.I64 => {
+			if opts.i64AsBigInt {
+				AppendParts6(sb, indent, "if (napi_create_bigint_int64(env, (int64_t)(", srcExpr, "), &(", outJsVar, ")) != napi_ok) {\n")
+			} else {
+				AppendParts6(sb, indent, "if (napi_create_int64(env, (int64_t)(", srcExpr, "), &(", outJsVar, ")) != napi_ok) {\n")
+			}
+			AppendParts4(sb, indent, "    napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create int64\");\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.U64 => {
+			if opts.i64AsBigInt {
+				AppendParts6(sb, indent, "if (napi_create_bigint_uint64(env, (uint64_t)(", srcExpr, "), &(", outJsVar, ")) != napi_ok) {\n")
+			} else {
+				AppendParts6(sb, indent, "if (napi_create_int64(env, (int64_t)(", srcExpr, "), &(", outJsVar, ")) != napi_ok) {\n")
+			}
+			AppendParts4(sb, indent, "    napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create uint64\");\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.F32 | .F64 => {
+			AppendParts6(sb, indent, "if (napi_create_double(env, (double)(", srcExpr, "), &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(sb, indent, "    napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create double\");\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Utf8String => {
+			AppendParts4(sb, indent, "if ((", srcExpr, ") == NULL) {\n")
+			AppendParts4(sb, indent, "    if (napi_create_string_utf8(env, \"\", 0, &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(sb, indent, "        napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create string\");\n")
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts6(sb, indent, "} else if (napi_create_string_utf8(env, ", srcExpr, ", NAPI_AUTO_LENGTH, &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(sb, indent, "    napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create UTF-8 string\");\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Handle | .Bytes => {
+			AppendParts6(sb, indent, "if (napi_create_bigint_uint64(env, (uint64_t)(uintptr_t)(", srcExpr, "), &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(sb, indent, "    napi_throw_error(env, \"EINTERNAL\", \"", escLabel, ": failed to create handle\");\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Struct(sName) => {
+			let cName = ResolveStructCName(model, sName)
+			AppendParts8(sb, indent, "if (!ohos_to_js_", cName, "(env, ", srcExpr, ", &(", outJsVar, "))) {\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+	}
+}
+
+fun EmitExternParamList(params: List[OhosParam]) -> String {
+	if params.Len() == 0 { return "void" }
+	let sb = StringBuilder.WithCapacity(32 + params.Len() * 28)
+	var count = 0
+	for p in params {
+		if count > 0 {
+			sb.Append(", ")
+		}
+		let cName = SanitizeCIdent(p.name)
+		sb.Append(p.typ.CType())
+		if !p.typ.CType().EndsWith("*") {
+			sb.Append(" ")
+		}
+		sb.Append(cName)
+		count += 1
+		if p.hasLenPair {
+			AppendParts5(sb, ", ", p.lenCType, " ", cName, "_len")
+			count += 1
+		}
+	}
+	sb.Build()
+}
+
+fun FuncNeedsCleanup(model: BridgeModel, f: OhosFunc) -> Bool {
+	for p in f.params {
+		match p.typ {
+			.Utf8String => return true
+			.Struct(sName) => {
+				if let .Some(st) = FindStructByName(model, sName) {
+					if StructHasUtf8Field(model, st) { return true }
+				}
+			}
+			_ => {}
+		}
+	}
+	false
+}

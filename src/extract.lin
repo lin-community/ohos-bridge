@@ -1,0 +1,364 @@
+//! `std.gen.Snapshot` semantic extractor producing a validated OpenHarmony `BridgeModel`.
+
+import bridge_core
+import std.gen
+
+// --- Snapshot Extraction ---
+
+fun ShouldExportStruct(st: gen.StructInfo, opts: Options) -> Bool {
+	if bridge_core.AttrsHas(st.attrs, "OhosSkip") { return false }
+	if bridge_core.AttrsHas(st.attrs, "Attribute") && !bridge_core.AttrsHas(st.attrs, "OhosExport") {
+		return false
+	}
+	if bridge_core.AttrsHas(st.attrs, "OhosExport") { return true }
+	if opts.includeReprCStructs && bridge_core.AttrsHas(st.attrs, "ReprC") {
+		return true
+	}
+	false
+}
+
+fun ShouldExportFunc(fn: gen.FuncInfo, opts: Options) -> Bool {
+	if bridge_core.AttrsHas(fn.attrs, "OhosSkip") { return false }
+	if bridge_core.AttrsHas(fn.attrs, "OhosExport") { return true }
+	if opts.includeAllExportAttrs && bridge_core.AttrsHas(fn.attrs, "Export") {
+		return true
+	}
+	false
+}
+
+fun ExtractOhosDoc(attrs: List[gen.AttrInfo]) -> String {
+	match bridge_core.AttrsGet(attrs, "OhosExport") {
+		.Some(a) => bridge_core.AttrArgTrimmed(a, "doc", 1)
+		.None => ""
+	}
+}
+
+fun ResolveCSymbol(fn: gen.FuncInfo) -> String {
+	if let .Some(expAttr) = bridge_core.AttrsGet(fn.attrs, "Export") {
+		let sym = bridge_core.AttrArgTrimmed(expAttr, "symbol", 0)
+		if sym.Len() > 0 { return sym }
+	}
+	if fn.owner.Len() > 0 { return fn.owner + "_" + fn.name }
+	fn.name
+}
+
+fun ResolveJsFuncName(fn: gen.FuncInfo, opts: Options) -> String {
+	if let .Some(oa) = bridge_core.AttrsGet(fn.attrs, "OhosExport") {
+		let custom = bridge_core.AttrArgTrimmed(oa, "name", 0)
+		if custom.Len() > 0 { return SanitizeTsIdent(custom) }
+	}
+	let base = if fn.owner.Len() > 0 { fn.owner + "_" + fn.name } else { fn.name }
+	if opts.camelCaseJsNames { return ToCamelCase(base) }
+	SanitizeTsIdent(base)
+}
+
+fun ResolveStructExportName(st: gen.StructInfo) -> String {
+	if let .Some(oa) = bridge_core.AttrsGet(st.attrs, "OhosExport") {
+		let custom = bridge_core.AttrArgTrimmed(oa, "name", 0)
+		if custom.Len() > 0 { return SanitizeCIdent(custom) }
+	}
+	SanitizeCIdent(st.name)
+}
+
+/// Extracts a typed OpenHarmony `BridgeModel` and source-mapped diagnostics from a `std.gen.Snapshot`.
+pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
+	let diags: List[gen.GenDiagnostic] = []
+
+	let rawModName = if opts.moduleName.Trim().Len() > 0 { opts.moduleName.Trim() } else { bridge_core.PathBaseName(snap.projectDir) }
+	let modName = SanitizeModuleName(rawModName)
+	let wrapperClass = ToPascalCase(modName)
+	let pkgName = if opts.packageName.Trim().Len() > 0 { opts.packageName.Trim() } else { "lib" + modName + ".so" }
+	let pkgVer = if opts.packageVersion.Trim().Len() > 0 { opts.packageVersion.Trim() } else { "0.1.0" }
+	let linLib = if opts.linLibName.Trim().Len() > 0 { SanitizeModuleName(opts.linLibName) } else { modName + "_lin" }
+
+	// Pass 1: Register exported `@ReprC` / `@OhosExport` struct aliases so fields and functions can reference them.
+	let structAliases: Map[String, String] = [:]
+	for st in snap.structs {
+		if !ShouldExportStruct(st, opts) { continue }
+		let expName = ResolveStructExportName(st)
+		RegisterStructAlias(st.modAlias, st.name, expName, structAliases)
+	}
+
+	// Pass 2: Extract & validate structs.
+	var structs: List[OhosStruct] = []
+	for st in snap.structs {
+		if !ShouldExportStruct(st, opts) { continue }
+		if st.typeParams.Len() > 0 {
+			diags.Push(gen.GenDiagnostic{
+				severity: .Error
+				file: st.file
+				line: st.line
+				message: "generic struct `" + st.name + "` is not supported across OpenHarmony NAPI C ABI"
+			})
+			continue
+		}
+		let expName = ResolveStructExportName(st)
+		let fields: List[OhosField] = []
+		for fld in st.fields {
+			if bridge_core.AttrsHas(fld.attrs, "OhosSkip") { continue }
+			let rawFt = bridge_core.ChooseTypeStr(fld.resolvedType, fld.typ)
+			let ftRes: Result[OhosType, String] = if bridge_core.AttrsHas(fld.attrs, "OhosString") && (IsBytePtrTypeStr(rawFt) || IsCStringPtrTypeStr(rawFt)) { .Ok(OhosType.Utf8String) } else { ParseOhosType(rawFt, structAliases, false, false) }
+			match ftRes {
+				.Ok(ohosFt) => {
+					let fName = SanitizeTsIdent(fld.name)
+					let fCName = SanitizeCIdent(fld.name)
+					fields.Push(OhosField{
+						name: fName
+						cName: fCName
+						typ: ohosFt
+						isReadonly: fld.isLet
+					})
+				}
+				.Err(msg) => {
+					let fLine = if fld.line > 0 { fld.line } else { st.line }
+					diags.Push(gen.GenDiagnostic{
+						severity: .Error
+						file: st.file
+						line: fLine
+						message: "struct `" + st.name + "` field `" + fld.name + "`: " + msg
+					})
+				}
+			}
+		}
+		structs.Push(OhosStruct{
+			name: expName
+			cName: expName
+			doc: ExtractOhosDoc(st.attrs)
+			file: st.file
+			line: st.line
+			fields: fields
+		})
+	}
+	SortOhosStructs(var structs)
+
+	let seenStructs: Set[String] = []
+	for st in structs {
+		if seenStructs.Has(st.name) {
+			diags.Push(gen.GenDiagnostic{
+				severity: .Error
+				file: st.file
+				line: st.line
+				message: "duplicate exported OpenHarmony struct name `" + st.name + "`"
+			})
+		}
+		seenStructs.Add(st.name)
+	}
+
+	// Reject cyclic by-value @ReprC struct fields (impossible in C).
+	let depMap: Map[String, List[String]] = [:]
+	for st in structs {
+		if !depMap.Has(st.name) {
+			depMap.Set(st.name, StructDirectDeps(st, seenStructs))
+		}
+	}
+	for st in structs {
+		if StructReachesName(st.name, st.name, depMap) {
+			diags.Push(gen.GenDiagnostic{
+				severity: .Error
+				file: st.file
+				line: st.line
+				message: "cyclic by-value struct dependency involving `" + st.name + "` is not valid in C; use a pointer handle instead"
+			})
+		}
+	}
+
+	// Pass 3: Extract & validate functions.
+	var funcs: List[OhosFunc] = []
+	for fn in snap.functions {
+		if !ShouldExportFunc(fn, opts) { continue }
+		if fn.typeParams.Len() > 0 {
+			diags.Push(gen.GenDiagnostic{
+				severity: .Error
+				file: fn.file
+				line: fn.line
+				message: "generic function `" + fn.name + "` cannot be exported across OpenHarmony NAPI C ABI"
+			})
+			continue
+		}
+
+		let cSym = ResolveCSymbol(fn)
+		if !IsValidCIdent(cSym) {
+			diags.Push(gen.GenDiagnostic{
+				severity: .Error
+				file: fn.file
+				line: fn.line
+				message: "invalid C export symbol `" + cSym + "` on function `" + fn.name + "`"
+			})
+			continue
+		}
+		let jsName = ResolveJsFuncName(fn, opts)
+
+		let params: List[OhosParam] = []
+		let usedParamNames: Set[String] = []
+		var pi = 0
+		for pi < fn.params.Len() {
+			let p = fn.params[pi]
+			if p.isSelf {
+				diags.Push(gen.GenDiagnostic{
+					severity: .Error
+					file: fn.file
+					line: fn.line
+					message: "method receiver `self` on `" + fn.name + "` cannot be directly exported as a free OpenHarmony NAPI symbol"
+				})
+				pi += 1
+				continue
+			}
+			if p.isVariadic {
+				diags.Push(gen.GenDiagnostic{
+					severity: .Error
+					file: fn.file
+					line: fn.line
+					message: "variadic parameter `" + p.name + "` on `" + fn.name + "` is not supported across OpenHarmony NAPI C ABI"
+				})
+				pi += 1
+				continue
+			}
+
+			let rawPt = bridge_core.ChooseTypeStr(p.resolvedType, p.typ)
+			let rawPName = if p.name.Trim().Len() > 0 { p.name.Trim() } else { "arg" + pi.ToString() }
+			let baseName = SanitizeTsIdent(rawPName)
+			var finalName = baseName
+			if usedParamNames.Has(finalName) {
+				var suffix = 1
+				for usedParamNames.Has(baseName + "_" + suffix.ToString()) {
+					suffix += 1
+				}
+				finalName = baseName + "_" + suffix.ToString()
+			}
+			usedParamNames.Add(finalName)
+
+			let forcedStr = HasParamAnnotation(fn.attrs, "OhosString", p.name.Trim())
+			let forcedBytes = HasParamAnnotation(fn.attrs, "OhosBytes", p.name.Trim())
+
+			if forcedStr && (IsBytePtrTypeStr(rawPt) || IsCStringPtrTypeStr(rawPt)) {
+				params.Push(OhosParam{
+					name: finalName
+					typ: .Utf8String
+					hasLenPair: false
+					lenCType: ""
+				})
+				pi += 1
+				continue
+			}
+
+			// Detect `(ptr: *U8, len: USize/I64/I32/...)` byte-slice pair convention.
+			if IsBytePtrTypeStr(rawPt) || forcedBytes {
+				var paired = false
+				var lenCType = ""
+				if pi + 1 < fn.params.Len() {
+					let nextP = fn.params[pi + 1]
+					let nextRawPt = bridge_core.ChooseTypeStr(nextP.resolvedType, nextP.typ)
+					let candLenC = LengthCTypeForLinType(nextRawPt)
+					if candLenC.Len() > 0 && IsLengthParamName(nextP.name) {
+						paired = true
+						lenCType = candLenC
+					}
+				}
+				params.Push(OhosParam{
+					name: finalName
+					typ: .Bytes
+					hasLenPair: paired
+					lenCType: lenCType
+				})
+				if paired {
+					pi += 2
+				} else {
+					pi += 1
+				}
+				continue
+			}
+
+			match ParseOhosType(rawPt, structAliases, false, true) {
+				.Ok(ohosPt) => {
+					params.Push(OhosParam{
+						name: finalName
+						typ: ohosPt
+						hasLenPair: false
+						lenCType: ""
+					})
+				}
+				.Err(msg) => {
+					diags.Push(gen.GenDiagnostic{
+						severity: .Error
+						file: fn.file
+						line: fn.line
+						message: "function `" + fn.name + "` parameter `" + rawPName + "`: " + msg
+					})
+				}
+			}
+			pi += 1
+		}
+
+		let rawRt = bridge_core.ChooseTypeStr(fn.resolvedRetType, fn.retType)
+		let retRes: Result[OhosType, String] = if HasReturnAnnotation(fn.attrs, "OhosString") && (IsBytePtrTypeStr(rawRt) || IsCStringPtrTypeStr(rawRt)) { .Ok(OhosType.Utf8String) } else { ParseOhosType(rawRt, structAliases, true, false) }
+		var resolvedRet = OhosType.Void
+		match retRes {
+			.Ok(rt) => {
+				resolvedRet = rt
+			}
+			.Err(msg) => {
+				diags.Push(gen.GenDiagnostic{
+					severity: .Error
+					file: fn.file
+					line: fn.line
+					message: "function `" + fn.name + "` return type: " + msg
+				})
+			}
+		}
+
+		funcs.Push(OhosFunc{
+			jsName: jsName
+			cSymbol: cSym
+			doc: ExtractOhosDoc(fn.attrs)
+			file: fn.file
+			line: fn.line
+			params: params
+			retType: resolvedRet
+		})
+	}
+	SortOhosFuncs(var funcs)
+
+	let seenJsFuncs: Set[String] = []
+	let seenCSyms: Set[String] = []
+	for f in funcs {
+		if seenJsFuncs.Has(f.jsName) {
+			diags.Push(gen.GenDiagnostic{
+				severity: .Error
+				file: f.file
+				line: f.line
+				message: "duplicate exported ArkTS function name `" + f.jsName + "`"
+			})
+		}
+		seenJsFuncs.Add(f.jsName)
+		if seenCSyms.Has(f.cSymbol) {
+			diags.Push(gen.GenDiagnostic{
+				severity: .Error
+				file: f.file
+				line: f.line
+				message: "duplicate exported C symbol `" + f.cSymbol + "`"
+			})
+		}
+		seenCSyms.Add(f.cSymbol)
+	}
+
+	ExtractResult{
+		model: BridgeModel{
+			moduleName: modName
+			wrapperClassName: wrapperClass
+			packageName: pkgName
+			packageVersion: pkgVer
+			linLibName: linLib
+			structs: structs
+			functions: funcs
+		}
+		diagnostics: diags
+	}
+}
+
+/// Parses a `std.gen` semantic snapshot JSON string and extracts a typed OpenHarmony `BridgeModel`.
+pub fun ExtractModelFromJson(snapshotJson: String, opts: Options) -> Result[ExtractResult, String] {
+	match gen.ParseSnapshot(snapshotJson) {
+		.Ok(snap) => .Ok(ExtractModel(snap, opts))
+		.Err(e) => .Err(e.ToString())
+	}
+}

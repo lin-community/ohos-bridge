@@ -1,0 +1,81 @@
+//! Minimal OpenHarmony XComponent native bridge generation example for `ohos-bridge`.
+//!
+//! Demonstrates defining a typed `BridgeModel` with an `@ReprC` surface descriptor
+//! and `@Export` XComponent lifecycle/frame callbacks, then generating Node-API C
+//! glue (`<module>_napi.c`), ArkTS declarations (`index.d.ts`), wrapper (`.ets`),
+//! and HAR templates.
+//!
+//! Check from the package root:
+//!   lin check --deny-warnings examples/xcomponent_napi.lin
+
+// WORKAROUND(lin): see LIN_ISSUES.md #ISSUE-081 (`import ohos_bridge` fails with PKG009 for hyphenated package names in Lin 0.21.0); use `import src`.
+import src
+import std.os
+
+pub fun Main() -> I64 {
+	let opts = src.Options{
+		moduleName: "xcomponent_render"
+		packageName: "@ohos/xcomponent-render"
+		packageVersion: "0.1.0"
+		harLayout: true
+		emitTemplates: true
+	}
+
+	let surfaceInfo = src.OhosStruct{
+		name: "SurfaceSize"
+		cName: "SurfaceSize"
+		doc: "Viewport pixel dimensions reported by OH_NativeXComponent."
+		file: "src/xcomponent.lin"
+		line: 1
+		fields: [src.OhosField{
+			name: "width"
+			cName: "width"
+			typ: .U32
+			isReadonly: true
+		}, src.OhosField{
+			name: "height"
+			cName: "height"
+			typ: .U32
+			isReadonly: true
+		}]
+	}
+
+	let onCreate = src.OhosFunc{
+		jsName: "createSurface"
+		cSymbol: "xc_create_surface"
+		doc: "Initializes native rendering state for an XComponent surface ID."
+		file: "src/xcomponent.lin"
+		line: 12
+		params: [src.OhosParam{ name: "surfaceId"; typ: .Utf8String }, src.OhosParam{ name: "size"; typ: .Struct("SurfaceSize") }]
+		retType: .Handle
+	}
+
+	let submitFrame = src.OhosFunc{
+		jsName: "submitFrame"
+		cSymbol: "xc_submit_frame"
+		doc: "Submits an RGBA8 frame buffer for presentation."
+		file: "src/xcomponent.lin"
+		line: 24
+		params: [src.OhosParam{ name: "handle"; typ: .Handle }, src.OhosParam{
+			name: "pixels"
+			typ: .Bytes
+			hasLenPair: true
+			lenCType: "size_t"
+		}]
+		retType: .I32
+	}
+
+	let model = src.BridgeModel{
+		moduleName: opts.moduleName
+		wrapperClassName: src.ToPascalCase(opts.moduleName)
+		packageName: opts.packageName
+		packageVersion: opts.packageVersion
+		linLibName: opts.moduleName + "_lin"
+		structs: [surfaceInfo]
+		functions: [onCreate, submitFrame]
+	}
+
+	let files = src.GenerateAll(model, opts)
+	os.WriteStdout("Generated " + files.Len().ToString() + " OpenHarmony XComponent bridge artifacts.\n")
+	0
+}

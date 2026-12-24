@@ -23,12 +23,22 @@ ArkTS TypeScript declaration (`index.d.ts`), idiomatic ArkTS wrapper (`<Module>.
 - `pub fun GenerateBuildProfileJson5() -> String` — Generates a starter OpenHarmony HVigor `build-profile.json5` for a Native C++ HAR module.
 - `pub fun GenerateBuildOhosScript(model: BridgeModel) -> String` — Generates a zero-NDK cross-compilation shell script (`build-ohos.sh`) for `aarch64-ohos`,
 - `pub fun GenerateNapiC(model: BridgeModel, opts: Options) -> String` — Generates the OpenHarmony Node-API C/C++ glue source file (`<module>_napi.c`) for `model`.
+- `pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult` — Extracts a typed OpenHarmony `BridgeModel` and source-mapped diagnostics from a `std.gen.Snapshot`.
+- `pub fun ExtractModelFromJson(snapshotJson: String, opts: Options) -> Result[ExtractResult,String]` — Parses a `std.gen` semantic snapshot JSON string and extracts a typed OpenHarmony `BridgeModel`.
 - `pub fun GenerateAll(model: BridgeModel, opts: Options) -> Map[String,String]` — Renders all OpenHarmony bridge artifacts for `model` into a `relPath -> content` map.
 - `pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.GenOutput` — Extracts `BridgeModel` from `snap`, validates all exported symbols/types, and packages
 - `pub fun RunInput(inp: gen.GenInput, opts: Options) -> I64` — Executes the OpenHarmony bridge generator against an explicit `std.gen.GenInput` context,
 - `pub fun RunCliWithOptions(defaultOpts: Options) -> I64` — Entrypoint helper for `lin.toml` `[[generators]]` (`phase = "sem"`) with custom default `Options`.
 - `pub fun RunCli() -> I64` — Standard `pub fun Main() -> I64 { ohos_bridge.RunCli() }` entrypoint for `lin.toml` `[[generators]]` (`phase = "sem"`).
 - `pub fun RunGenerator() -> I64` — Alias for `RunCli()` matching `lin-community` generator conventions.
+- `pub fun IsValidCIdent(s: String) -> Bool` — Returns `true` if `s` is a valid pure-ASCII C identifier.
+- `pub fun IsReservedCKeyword(ident: String) -> Bool` — Returns `true` if `ident` is a reserved C keyword.
+- `pub fun IsReservedTsKeyword(ident: String) -> Bool` — Returns `true` if `ident` is a reserved ArkTS / TypeScript keyword.
+- `pub fun SanitizeCIdent(raw: String) -> String` — Sanitizes an identifier for safe use in generated C code.
+- `pub fun SanitizeTsIdent(raw: String) -> String` — Sanitizes an identifier for safe use in generated ArkTS / TypeScript code.
+- `pub fun ToPascalCase(name: String) -> String` — Converts a `snake_case`, `kebab-case`, or `camelCase` name into `PascalCase`.
+- `pub fun ToCamelCase(name: String) -> String` — Converts a `PascalCase` or `snake_case` name into idiomatic ArkTS `camelCase`.
+- `pub fun SanitizeModuleName(name: String) -> String` — Normalizes a module name into a valid lowercase C/SO identifier (`[a-z_][a-z0-9_]*`).
 - `pub struct OhosExport { pub name: String pub doc: String }` — Marks a Lin struct or `@Export` function for OpenHarmony Node-API & ArkTS bridge generation,
 - `pub struct OhosSkip {}` — Excludes a Lin function, struct, or struct field from OpenHarmony bridge generation.
 - `pub struct OhosString { pub param: String }` — Explicitly marks a `*U8`, `*I8`, or `*CChar` parameter, return value, or field as a
@@ -47,17 +57,7 @@ ArkTS TypeScript declaration (`index.d.ts`), idiomatic ArkTS wrapper (`<Module>.
 - `pub struct BridgeModel { pub moduleName: String pub wrapperClassName: String pub packageName: String pub packageVersion: String pub linLibName: String pub structs: List[OhosStruct] pub functions: List[OhosFunc] }` — Typed intermediate representation of an OpenHarmony native module bridge.
 - `pub struct ExtractResult { pub model: BridgeModel pub diagnostics: List[gen.GenDiagnostic] }` — Result of extracting a `BridgeModel` from a `std.gen.Snapshot`, including source-mapped diagnostics.
 - `pub fun ExtractResult.HasErrors(self) -> Bool` — Returns `true` if any error-level diagnostic was recorded during extraction.
-- `pub fun IsValidCIdent(s: String) -> Bool` — Returns `true` if `s` is a valid pure-ASCII C identifier.
-- `pub fun IsReservedCKeyword(ident: String) -> Bool` — Returns `true` if `ident` is a reserved C keyword.
-- `pub fun IsReservedTsKeyword(ident: String) -> Bool` — Returns `true` if `ident` is a reserved ArkTS / TypeScript keyword.
-- `pub fun SanitizeCIdent(raw: String) -> String` — Sanitizes an identifier for safe use in generated C code.
-- `pub fun SanitizeTsIdent(raw: String) -> String` — Sanitizes an identifier for safe use in generated ArkTS / TypeScript code.
-- `pub fun ToPascalCase(name: String) -> String` — Converts a `snake_case`, `kebab-case`, or `camelCase` name into `PascalCase`.
-- `pub fun ToCamelCase(name: String) -> String` — Converts a `PascalCase` or `snake_case` name into idiomatic ArkTS `camelCase`.
-- `pub fun SanitizeModuleName(name: String) -> String` — Normalizes a module name into a valid lowercase C/SO identifier (`[a-z_][a-z0-9_]*`).
 - `pub fun IsLengthParamName(name: String) -> Bool` — Returns `true` if `name` looks like a byte-buffer length parameter paired with `(ptr, len)`.
 - `pub fun ParseOhosType(rawType: String, structAliases: Map[String,String], allowVoid: Bool, allowBytes: Bool) -> Result[OhosType,String]` — Parses a Lin type string into a bridged `OhosType`, returning `.Err(reason)` for non-FFI-safe
 - `pub fun TopoSortOhosStructs(structs: List[OhosStruct]) -> List[OhosStruct]` — Returns `structs` in topological dependency order (dependencies before dependents),
-- `pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult` — Extracts a typed OpenHarmony `BridgeModel` and source-mapped diagnostics from a `std.gen.Snapshot`.
-- `pub fun ExtractModelFromJson(snapshotJson: String, opts: Options) -> Result[ExtractResult,String]` — Parses a `std.gen` semantic snapshot JSON string and extracts a typed OpenHarmony `BridgeModel`.
 
