@@ -56,10 +56,10 @@ pub fun GenerateAll(model: BridgeModel, opts: Options) -> Map[String, String] {
 }
 
 /// Extracts `BridgeModel` from `snap`, validates all exported symbols/types, and packages
-/// generated files plus source-mapped diagnostics into a `std.gen.GenOutput`.
-pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.GenOutput {
+/// generated files plus source-mapped diagnostics into a `std.gen.Output`.
+pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.Output {
 	let extracted = ExtractModel(snap, opts)
-	var out = gen.GenOutput.New()
+	var out = gen.Output.New()
 	for d in extracted.diagnostics {
 		if d.severity == .Error {
 			out.Error(d.file, d.line, d.message)
@@ -67,9 +67,11 @@ pub fun BuildGenOutput(snap: gen.Snapshot, opts: Options) -> gen.GenOutput {
 			out.Warning(d.file, d.line, d.message)
 		}
 	}
-	if extracted.HasErrors() { return out }
+	if extracted.HasErrors() {
+		return out
+	}
 	let files = GenerateAll(extracted.model, opts)
-	var keys = files.Keys()
+	let keys = files.Keys()
 	keys.Sort()
 	for k in keys {
 		out.AddFile(k, files.GetOr(k, ""))
@@ -90,72 +92,86 @@ fun OhosEmitProfile() -> bridge_core.EmitProfile {
 }
 
 fun OhosCliBindings() -> List[bridge_core.CliBinding] {
-	[bridge_core.CliBinding{
-		key: "module"
-		flag: "--module"
-		envName: "LIN_OHOS_MODULE"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "package"
-		flag: "--package"
-		envName: "LIN_OHOS_PACKAGE"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "version"
-		flag: "--version"
-		envName: "LIN_OHOS_VERSION"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "lin_lib"
-		flag: "--lin-lib"
-		envName: "LIN_OHOS_LIN_LIB"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "i64"
-		flag: "--i64"
-		envName: "LIN_OHOS_I64"
-		kind: .StringValue
-	}, bridge_core.CliBinding{
-		key: "har_layout"
-		flag: ""
-		envName: "LIN_OHOS_HAR_LAYOUT"
-		kind: .BoolValue
-	}, bridge_core.CliBinding{
-		key: "har_layout"
-		flag: "--har-layout"
-		envName: ""
-		kind: .SetTrue
-	}, bridge_core.CliBinding{
-		key: "emit_templates"
-		flag: ""
-		envName: "LIN_OHOS_TEMPLATES"
-		kind: .BoolValue
-	}, bridge_core.CliBinding{
-		key: "emit_templates"
-		flag: "--templates"
-		envName: ""
-		kind: .SetTrue
-	}, bridge_core.CliBinding{
-		key: "include_all_export"
-		flag: "--only-ohos-export"
-		envName: ""
-		kind: .SetFalse
-	}, bridge_core.CliBinding{
-		key: "camel_case"
-		flag: "--no-camel"
-		envName: ""
-		kind: .SetFalse
-	}, bridge_core.CliBinding{
-		key: "emit_banner"
-		flag: "--no-banner"
-		envName: ""
-		kind: .SetFalse
-	}, bridge_core.CliBinding{
-		key: "out_dir_short"
-		flag: "-o"
-		envName: ""
-		kind: .StringValue
-	}]
+	[
+		bridge_core.CliBinding{
+			key: "module"
+			flag: "--module"
+			envName: "LIN_OHOS_MODULE"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "package"
+			flag: "--package"
+			envName: "LIN_OHOS_PACKAGE"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "version"
+			flag: "--version"
+			envName: "LIN_OHOS_VERSION"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "lin_lib"
+			flag: "--lin-lib"
+			envName: "LIN_OHOS_LIN_LIB"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "i64"
+			flag: "--i64"
+			envName: "LIN_OHOS_I64"
+			kind: .StringValue
+		},
+		bridge_core.CliBinding{
+			key: "har_layout"
+			flag: ""
+			envName: "LIN_OHOS_HAR_LAYOUT"
+			kind: .BoolValue
+		},
+		bridge_core.CliBinding{
+			key: "har_layout"
+			flag: "--har-layout"
+			envName: ""
+			kind: .SetTrue
+		},
+		bridge_core.CliBinding{
+			key: "emit_templates"
+			flag: ""
+			envName: "LIN_OHOS_TEMPLATES"
+			kind: .BoolValue
+		},
+		bridge_core.CliBinding{
+			key: "emit_templates"
+			flag: "--templates"
+			envName: ""
+			kind: .SetTrue
+		},
+		bridge_core.CliBinding{
+			key: "include_all_export"
+			flag: "--only-ohos-export"
+			envName: ""
+			kind: .SetFalse
+		},
+		bridge_core.CliBinding{
+			key: "camel_case"
+			flag: "--no-camel"
+			envName: ""
+			kind: .SetFalse
+		},
+		bridge_core.CliBinding{
+			key: "emit_banner"
+			flag: "--no-banner"
+			envName: ""
+			kind: .SetFalse
+		},
+		bridge_core.CliBinding{
+			key: "out_dir_short"
+			flag: "-o"
+			envName: ""
+			kind: .StringValue
+		},
+	]
 }
 
 fun ApplyScanToOptions(baseOpts: Options, scan: bridge_core.CliScan) -> Options {
@@ -198,11 +214,11 @@ fun ApplyScanToOptions(baseOpts: Options, scan: bridge_core.CliScan) -> Options 
 	opts
 }
 
-/// Executes the OpenHarmony bridge generator against an explicit `std.gen.GenInput` context,
+/// Executes the OpenHarmony bridge generator against an explicit `std.gen.Input` context,
 /// writing generated files (and cleaning up stale files from prior runs) plus diagnostics.
 /// Returns `0` on success or `1` if snapshot parsing or validation reported an error.
-pub fun RunInput(inp: gen.GenInput, opts: Options) -> I64 {
-	bridge_core.RunInputChecked(inp, OhosEmitProfile(), (snap) => BuildGenOutput(snap, opts))
+pub fun RunInput(inp: gen.Input, opts: Options) -> I64 {
+	bridge_core.RunInputChecked(inp, OhosEmitProfile(), snap => BuildGenOutput(snap, opts))
 }
 
 struct CliConfig {
@@ -213,7 +229,11 @@ struct CliConfig {
 
 fun ApplyCliAndEnvOverrides(baseOpts: Options, args: List[String]) -> CliConfig {
 	let scan = bridge_core.ScanCliAndEnv(args, OhosCliBindings())
-	let customOutDir = if scan.outputDir.Len() > 0 { scan.outputDir } else { scan.StringOf("out_dir_short") ?? "" }
+	let customOutDir = if scan.outputDir.Len() > 0 {
+		scan.outputDir
+	} else {
+		scan.StringOf("out_dir_short") ?? ""
+	}
 	CliConfig{
 		opts: ApplyScanToOptions(baseOpts, scan)
 		customSnapPath: scan.snapshotPath
@@ -224,7 +244,11 @@ fun ApplyCliAndEnvOverrides(baseOpts: Options, args: List[String]) -> CliConfig 
 /// Entrypoint helper for `lin.toml` `[[generators]]` (`phase = "sem"`) with custom default `Options`.
 /// Honors `LIN_GEN_*` compiler variables, `LIN_OHOS_*` overrides, and standalone CLI flags.
 pub fun RunCliWithOptions(defaultOpts: Options) -> I64 {
-	bridge_core.RunGeneratorCli(OhosCliBindings(), OhosEmitProfile(), (snap, scan) => BuildGenOutput(snap, ApplyScanToOptions(defaultOpts, scan)))
+	bridge_core.RunGeneratorCli(
+		OhosCliBindings(),
+		OhosEmitProfile(),
+		(snap, scan) => BuildGenOutput(snap, ApplyScanToOptions(defaultOpts, scan)),
+	)
 }
 
 /// Standard `pub fun Main() -> I64 { ohos_bridge.RunCli() }` entrypoint for `lin.toml` `[[generators]]` (`phase = "sem"`).

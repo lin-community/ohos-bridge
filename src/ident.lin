@@ -42,7 +42,16 @@ fun AppendParts6(sb: StringBuilder, p0: String, p1: String, p2: String, p3: Stri
 	sb.Append(p5)
 }
 
-fun AppendParts7(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String, p5: String, p6: String) {
+fun AppendParts7(
+	sb: StringBuilder,
+	p0: String,
+	p1: String,
+	p2: String,
+	p3: String,
+	p4: String,
+	p5: String,
+	p6: String,
+) {
 	sb.Append(p0)
 	sb.Append(p1)
 	sb.Append(p2)
@@ -52,7 +61,17 @@ fun AppendParts7(sb: StringBuilder, p0: String, p1: String, p2: String, p3: Stri
 	sb.Append(p6)
 }
 
-fun AppendParts8(sb: StringBuilder, p0: String, p1: String, p2: String, p3: String, p4: String, p5: String, p6: String, p7: String) {
+fun AppendParts8(
+	sb: StringBuilder,
+	p0: String,
+	p1: String,
+	p2: String,
+	p3: String,
+	p4: String,
+	p5: String,
+	p6: String,
+	p7: String,
+) {
 	sb.Append(p0)
 	sb.Append(p1)
 	sb.Append(p2)
@@ -67,8 +86,12 @@ const CODEGEN_CAP_MIN: I64 = 256
 const CODEGEN_CAP_MAX: I64 = 8388608
 
 fun ClampCodegenCapacity(est: I64) -> I64 {
-	if est < CODEGEN_CAP_MIN { return CODEGEN_CAP_MIN }
-	if est > CODEGEN_CAP_MAX { return CODEGEN_CAP_MAX }
+	if est < CODEGEN_CAP_MIN {
+		return CODEGEN_CAP_MIN
+	}
+	if est > CODEGEN_CAP_MAX {
+		return CODEGEN_CAP_MAX
+	}
 	est
 }
 
@@ -136,7 +159,9 @@ fun FilterOhosPascalInput(raw: String) -> String {
 		}
 		i += 1
 	}
-	if clean { return raw }
+	if clean {
+		return raw
+	}
 	let sb = StringBuilder.WithCapacity(n)
 	i = 0
 	for i < n {
@@ -173,7 +198,9 @@ fun FilterOhosCamelSeparated(raw: String) -> String {
 		}
 		i += 1
 	}
-	if clean { return raw }
+	if clean {
+		return raw
+	}
 	let sb = StringBuilder.WithCapacity(n)
 	i = 0
 	for i < n {
@@ -190,8 +217,14 @@ fun FilterOhosCamelSeparated(raw: String) -> String {
 /// Handles leading uppercase acronym runs (e.g. `HTTPGet` -> `httpGet`, `ID` -> `id`, `URLParser` -> `urlParser`).
 pub fun ToCamelCase(name: String) -> String {
 	let raw = name.Trim()
-	if raw.Len() == 0 { return "fn_" }
-	let input = if raw.Contains("_") || raw.Contains("-") { FilterOhosCamelSeparated(raw) } else { raw }
+	if raw.Len() == 0 {
+		return "fn_"
+	}
+	let input = if raw.Contains("_") || raw.Contains("-") {
+		FilterOhosCamelSeparated(raw)
+	} else {
+		raw
+	}
 	let out = gen_kit.ToCamelCaseWith(input, gen_kit.CamelOptions{
 		separators: "_-"
 		acronymAware: true
@@ -207,12 +240,14 @@ pub fun ToCamelCase(name: String) -> String {
 /// Normalizes a module name into a valid lowercase C/SO identifier (`[a-z_][a-z0-9_]*`).
 pub fun SanitizeModuleName(name: String) -> String {
 	let raw = name.Trim()
-	if raw.Len() == 0 { return "lin_native" }
+	if raw.Len() == 0 {
+		return "lin_native"
+	}
 	let sb = StringBuilder.New()
 	var i = 0
 	for i < raw.Len() {
 		let b = gen_kit.ByteToAsciiLower(raw.ByteAt(i))
-		if b >= b'a' && b <= b'z' || b >= b'0' && b <= b'9' || b == b'_' {
+		if (b >= b'a' && b <= b'z') || (b >= b'0' && b <= b'9') || b == b'_' {
 			if sb.Len() == 0 && b >= b'0' && b <= b'9' {
 				sb.AppendByte(b'_')
 			}
@@ -225,8 +260,12 @@ pub fun SanitizeModuleName(name: String) -> String {
 		i += 1
 	}
 	let out = sb.Build()
-	if out.Len() == 0 { return "lin_native" }
-	if IsReservedCKeyword(out) { return out + "_mod" }
+	if out.Len() == 0 {
+		return "lin_native"
+	}
+	if IsReservedCKeyword(out) {
+		return out + "_mod"
+	}
 	out
 }
 
@@ -236,9 +275,9 @@ fun EscapeCStr(s: String) -> String {
 	for i < s.Len() {
 		let b = s.ByteAt(i)
 		if b == b'"' {
-			sb.Append("\\\"")
+			sb.Append(#"\""#)
 		} else if b == b'\\' {
-			sb.Append("\\\\")
+			sb.Append(#"\\"#)
 		} else if b == b'\n' {
 			sb.Append("\\n")
 		} else if b == b'\r' {

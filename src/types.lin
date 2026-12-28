@@ -10,7 +10,9 @@ fun HasParamAnnotation(attrs: List[gen.AttrInfo], attrName: String, paramName: S
 	for a in attrs {
 		if a.name == attrName {
 			let target = bridge_core.AttrArgTrimmed(a, "param", 0)
-			if target == paramName && paramName.Len() > 0 { return true }
+			if target == paramName && paramName.Len() > 0 {
+				return true
+			}
 		}
 	}
 	false
@@ -20,14 +22,18 @@ fun HasReturnAnnotation(attrs: List[gen.AttrInfo], attrName: String) -> Bool {
 	for a in attrs {
 		if a.name == attrName {
 			let target = bridge_core.AttrArgTrimmed(a, "param", 0)
-			if target == "" || target == "return" { return true }
+			if target == "" || target == "return" {
+				return true
+			}
 		}
 	}
 	false
 }
 
 fun RegisterStructAlias(modAlias: String, origName: String, cName: String, aliases: Map[String, String]) {
-	if origName.Len() == 0 { return }
+	if origName.Len() == 0 {
+		return
+	}
 	if modAlias.Len() > 0 {
 		aliases.Set("mod_" + modAlias + "_" + origName, cName)
 		aliases.Set(modAlias + "." + origName, cName)
@@ -38,9 +44,13 @@ fun RegisterStructAlias(modAlias: String, origName: String, cName: String, alias
 
 fun ResolveStructAlias(raw: String, aliases: Map[String, String]) -> ?String {
 	let trimmed = raw.Trim()
-	if aliases.Has(trimmed) { return .Some(aliases.GetOr(trimmed, trimmed)) }
+	if aliases.Has(trimmed) {
+		return .Some(aliases.GetOr(trimmed, trimmed))
+	}
 	let stripped = bridge_core.StripModulePrefix(trimmed)
-	if aliases.Has(stripped) { return .Some(aliases.GetOr(stripped, stripped)) }
+	if aliases.Has(stripped) {
+		return .Some(aliases.GetOr(stripped, stripped))
+	}
 	.None
 }
 
@@ -54,7 +64,9 @@ fun IsBytePtrTypeStr(raw: String) -> Bool {
 	if s.StartsWith("?") {
 		s = s[1..s.Len()].Trim()
 	}
-	if !s.StartsWith("*") { return false }
+	if !s.StartsWith("*") {
+		return false
+	}
 	let inner = bridge_core.StripModulePrefix(s[1..s.Len()].Trim())
 	inner == "U8" || inner == "CUChar"
 }
@@ -67,8 +79,12 @@ fun IsCStringPtrTypeStr(raw: String) -> Bool {
 	if s.StartsWith("?") {
 		s = s[1..s.Len()].Trim()
 	}
-	if s == "CStr" || bridge_core.StripModulePrefix(s) == "CStr" { return true }
-	if !s.StartsWith("*") { return false }
+	if s == "CStr" || bridge_core.StripModulePrefix(s) == "CStr" {
+		return true
+	}
+	if !s.StartsWith("*") {
+		return false
+	}
 	let inner = bridge_core.StripModulePrefix(s[1..s.Len()].Trim())
 	inner == "CChar"
 }
@@ -78,7 +94,8 @@ fun IsCStringPtrTypeStr(raw: String) -> Bool {
 /// `woolen` or `resize` are not misclassified as length parameters.
 pub fun IsLengthParamName(name: String) -> Bool {
 	let low = gen_kit.AsciiLower(name.Trim())
-	if low == "len" || low == "length" || low == "size" || low == "count" || low == "n" || low == "bytelen" || low == "nbytes" {
+	if low == "len" || low == "length" || low == "size" || low == "count" || low == "n" ||
+			low == "bytelen" || low == "nbytes" {
 		return true
 	}
 	if low.EndsWith("_len") || low.EndsWith("_length") || low.EndsWith("_size") || low.EndsWith("_bytes") {
@@ -112,25 +129,34 @@ fun LengthCTypeForLinType(raw: String) -> String {
 
 /// Parses a Lin type string into a bridged `OhosType`, returning `.Err(reason)` for non-FFI-safe
 /// or unsupported types (such as GC-managed `String`, `List`, `Map`, `Result`, `?T`, `^T`, or closures).
-pub fun ParseOhosType(rawType: String, structAliases: Map[String, String], allowVoid: Bool, allowBytes: Bool) -> Result[OhosType, String] {
+pub fun ParseOhosType(
+	rawType: String,
+	structAliases: Map[String, String],
+	allowVoid: Bool,
+	allowBytes: Bool,
+) -> Result[OhosType, String] {
 	var s = rawType.Trim()
 	if s.StartsWith("var ") {
 		s = s[4..s.Len()].Trim()
 	}
 	if s.Len() == 0 || s == "Unit" || s == "Void" || s == "CVoid" {
-		if allowVoid { return .Ok(.Void) }
+		if allowVoid {
+			return .Ok(.Void)
+		}
 		return .Err("void/Unit type is only valid as a function return type")
 	}
 
 	// Reject GC references, function types, Result sugar, and generic collections explicitly.
 	if s.StartsWith("^") {
-		return .Err("GC reference type `" + s + "` is not FFI-safe across OpenHarmony NAPI; use a @ReprC struct or opaque *CVoid handle")
+		return .Err("GC reference type `" + s +
+			"` is not FFI-safe across OpenHarmony NAPI; use a @ReprC struct or opaque *CVoid handle")
 	}
 	if s.StartsWith("Func(") || s.Contains("->") {
 		return .Err("function/closure type `" + s + "` is not supported across OpenHarmony NAPI C ABI")
 	}
 	if s.Contains("!") {
-		return .Err("Lin Result type `" + s + "` is not FFI-safe across OpenHarmony NAPI; return a status code or @ReprC struct instead")
+		return .Err("Lin Result type `" + s +
+			"` is not FFI-safe across OpenHarmony NAPI; return a status code or @ReprC struct instead")
 	}
 	if s.StartsWith("dyn ") {
 		return .Err("trait object `" + s + "` is not FFI-safe across OpenHarmony NAPI")
@@ -138,20 +164,26 @@ pub fun ParseOhosType(rawType: String, structAliases: Map[String, String], allow
 	if s.StartsWith("?") {
 		let rest = s[1..s.Len()].Trim()
 		if !rest.StartsWith("*") {
-			return .Err("nullable Lin Option type `" + s + "` is not FFI-safe across OpenHarmony NAPI (only nullable raw pointers `?*T` are supported)")
+			return .Err("nullable Lin Option type `" + s +
+				"` is not FFI-safe across OpenHarmony NAPI (only nullable raw pointers `?*T` are supported)")
 		}
 		s = rest
 	}
 	if s.Contains("[") {
-		return .Err("generic/container type `" + s + "` is not FFI-safe across OpenHarmony NAPI; pass `(*U8, USize)` byte buffers or `@ReprC` structs instead")
+		return .Err("generic/container type `" + s +
+			"` is not FFI-safe across OpenHarmony NAPI; pass `(*U8, USize)` byte buffers or `@ReprC` structs instead")
 	}
 
 	// Raw pointers
 	if s.StartsWith("*") {
 		let inner = bridge_core.StripModulePrefix(s[1..s.Len()].Trim())
-		if inner == "CChar" { return .Ok(.Utf8String) }
+		if inner == "CChar" {
+			return .Ok(.Utf8String)
+		}
 		if inner == "U8" || inner == "CUChar" {
-			if allowBytes { return .Ok(.Bytes) }
+			if allowBytes {
+				return .Ok(.Bytes)
+			}
 			return .Ok(.Handle)
 		}
 		return .Ok(.Handle)
@@ -179,7 +211,8 @@ pub fun ParseOhosType(rawType: String, structAliases: Map[String, String], allow
 		"String" => .Err("GC-managed Lin `String` is not FFI-safe across OpenHarmony NAPI; use `*CChar` (or `@OhosString` `*U8`) at the `@Export` boundary")
 		"Any" => .Err("`Any` is not FFI-safe across OpenHarmony NAPI")
 		"Never" => .Err("`Never` is not supported across OpenHarmony NAPI")
-		_ => .Err("unsupported or unexported type `" + s + "` across OpenHarmony NAPI boundary (annotate struct with `@ReprC` / `@OhosExport`)")
+		_ => .Err("unsupported or unexported type `" + s +
+			"` across OpenHarmony NAPI boundary (annotate struct with `@ReprC` / `@OhosExport`)")
 	}
 }
 
@@ -190,7 +223,15 @@ fun SortOhosStructs(var items: List[OhosStruct]) {
 	for i < items.Len() {
 		let cur = items[i]
 		var j = i - 1
-		for j >= 0 && bridge_core.CompareNameFileLine(items[j].name, items[j].file, items[j].line, cur.name, cur.file, cur.line) > 0 {
+		for j >= 0 &&
+				bridge_core.CompareNameFileLine(
+				items[j].name,
+				items[j].file,
+				items[j].line,
+				cur.name,
+				cur.file,
+				cur.line,
+			) > 0 {
 			items[j + 1] = items[j]
 			j -= 1
 		}
@@ -204,7 +245,15 @@ fun SortOhosFuncs(var items: List[OhosFunc]) {
 	for i < items.Len() {
 		let cur = items[i]
 		var j = i - 1
-		for j >= 0 && bridge_core.CompareNameFileLine(items[j].jsName, items[j].file, items[j].line, cur.jsName, cur.file, cur.line) > 0 {
+		for j >= 0 &&
+				bridge_core.CompareNameFileLine(
+				items[j].jsName,
+				items[j].file,
+				items[j].line,
+				cur.jsName,
+				cur.file,
+				cur.line,
+			) > 0 {
 			items[j + 1] = items[j]
 			j -= 1
 		}
@@ -240,8 +289,12 @@ fun StructReachesName(startName: String, targetName: String, depMap: Map[String,
 	for head < queue.Len() {
 		let cur = queue[head]
 		head += 1
-		if cur == targetName { return true }
-		if visited.Has(cur) { continue }
+		if cur == targetName {
+			return true
+		}
+		if visited.Has(cur) {
+			continue
+		}
 		visited.Add(cur)
 		for nextDep in depMap.GetOr(cur, []) {
 			if !visited.Has(nextDep) {
@@ -257,7 +310,9 @@ fun StructReachesName(startName: String, targetName: String, depMap: Map[String,
 /// Any cyclic structs in a hand-constructed `BridgeModel` are appended in deterministic sorted order.
 pub fun TopoSortOhosStructs(structs: List[OhosStruct]) -> List[OhosStruct] {
 	let n = structs.Len()
-	if n <= 1 { return structs }
+	if n <= 1 {
+		return structs
+	}
 
 	var sorted: List[OhosStruct] = []
 	for st in structs {

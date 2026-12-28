@@ -203,14 +203,16 @@ pub struct BridgeModel {
 /// Result of extracting a `BridgeModel` from a `std.gen.Snapshot`, including source-mapped diagnostics.
 pub struct ExtractResult {
 	pub model: BridgeModel
-	pub diagnostics: List[gen.GenDiagnostic]
+	pub diagnostics: List[gen.Diagnostic]
 }
 
 def ExtractResult {
 	/// Returns `true` if any error-level diagnostic was recorded during extraction.
 	pub fun HasErrors(self) -> Bool {
 		for d in self.diagnostics {
-			if d.severity == .Error { return true }
+			if d.severity == .Error {
+				return true
+			}
 		}
 		false
 	}
