@@ -1,6 +1,6 @@
 # ohos-bridge
 
-[English](README.md) | **简体中文**
+[English](README.md) | 简体中文
 
 纯 Lin 实现的 OpenHarmony（ArkTS / Node-API）原生桥接代码生成器，集成 `std.gen`（`phase = "sem"`）。
 
@@ -17,9 +17,10 @@
   - 类型封送：支持 `Bool`、`I8..I64`、`U8..U64`、`F32`/`F64`、UTF-8 C 字符串（`*CChar` / `@OhosString`）、字节缓冲区（`(*U8, USize)` -> `ArrayBuffer | Uint8Array`，同时支持 `napi_get_arraybuffer_info` 与 `napi_get_typedarray_info`）、不透明 `*CVoid` 句柄以及 `@ReprC` 结构体（`napi_get_named_property` / `napi_create_object` / `napi_set_named_property`）
   - 可选 `i64AsBigInt` 模式（`napi_get_value_bigint_int64` / `napi_create_bigint_int64`）
   - 生成 `napi_property_descriptor` 表、`napi_define_properties`，同时兼容 `NAPI_MODULE` 与 OpenHarmony `__attribute__((constructor))` + `napi_module_register`
+  - **异步 Promise 与 ThreadSafeFunction 回调（`@OhosExport(async = true)` / `@OhosCallback`）**：异步任务生成 `napi_create_promise` / `napi_create_async_work` / `napi_delete_async_work`；事件监听生成 `napi_create_threadsafe_function` / `napi_call_threadsafe_function` / `napi_release_threadsafe_function`（对非法事件名与非 `Unit` 返回值 fail-closed 拦截）。
 - **第 2 层 — ArkTS 绑定（`index.d.ts`、`<Module>.ets`、`oh-package.json5`）**：
   - 为 `lib<module>.so` 生成 `index.d.ts` TypeScript 声明
-  - 符合习惯的 ArkTS 封装（`<Module>.ets`），包含 `import native from 'lib<module>.so'`、导出接口及强类型包装函数
+  - 符合习惯的 ArkTS 封装（`<Module>.ets`），包含 `import native from 'lib<module>.so'`、导出接口、强类型包装函数、`Promise<T>` 异步方法与 `on_<event>(cb): () => void` 取消订阅回调
   - 原生类型声明文件 `oh-package.json5`
 - **第 3 层 — OpenHarmony HAR 启动模板（`templates/ohos/`）**：
   - `CMakeLists.txt`，用于链接 Lin 编译生成的 `arm64-v8a`、`riscv64` 与 `loongarch64` `.so` 或 `.a` 库
@@ -30,11 +31,11 @@
 
 ## 安装
 
-将 `ohos-bridge` 添加到 `lin.toml`（请通过 `lin add lin-community/ohos-bridge` 锁定可用版本）：
+需要 Lin `>= 0.22.0`。将 `ohos-bridge` 添加到 `lin.toml`：
 
 ```toml
 [dependencies]
-ohos_bridge = { pkg = "lin-community/ohos-bridge" }
+"lin-community/ohos-bridge" = "0.1.7"
 ```
 
 ---

@@ -1,5 +1,7 @@
 # ohos-bridge
 
+English | [简体中文](README.zh-CN.md)
+
 Pure-Lin OpenHarmony (ArkTS / Node-API) native bridge code generator with `std.gen` (`phase = "sem"`) integration.
 
 **100% `[pure]` Lin** — zero external dependencies, zero `std.ffi` / `@Extern` / `@Link` in library source.
@@ -15,9 +17,10 @@ Pure-Lin OpenHarmony (ArkTS / Node-API) native bridge code generator with `std.g
   - Marshaling for `Bool`, `I8..I64`, `U8..U64`, `F32`/`F64`, UTF-8 C strings (`*CChar` / `@OhosString`), byte buffers (`(*U8, USize)` -> `ArrayBuffer | Uint8Array` via both `napi_get_arraybuffer_info` and `napi_get_typedarray_info`), opaque `*CVoid` handles, and `@ReprC` structs (`napi_get_named_property` / `napi_create_object` / `napi_set_named_property`)
   - Optional `i64AsBigInt` mode (`napi_get_value_bigint_int64` / `napi_create_bigint_int64`)
   - `napi_property_descriptor` table, `napi_define_properties`, and both `NAPI_MODULE` and OpenHarmony `__attribute__((constructor))` + `napi_module_register`
+  - **Async Promise & ThreadSafeFunction callbacks (`@OhosExport(async = true)` / `@OhosCallback`)**: emits `napi_create_promise` / `napi_create_async_work` / `napi_delete_async_work` for async jobs, and `napi_create_threadsafe_function` / `napi_call_threadsafe_function` / `napi_release_threadsafe_function` for event listeners (with fail-closed validation on invalid event identifiers and non-`Unit` callback returns).
 - **Layer 2 — ArkTS Bindings (`index.d.ts`, `<Module>.ets`, `oh-package.json5`)**:
   - `index.d.ts` TypeScript declarations for `lib<module>.so`
-  - Idiomatic ArkTS wrapper (`<Module>.ets`) with `import native from 'lib<module>.so'`, exported interfaces, and typed wrapper functions
+  - Idiomatic ArkTS wrapper (`<Module>.ets`) with `import native from 'lib<module>.so'`, exported interfaces, typed wrapper functions, `Promise<T>` async methods, and `on_<event>(cb): () => void` unsubscribe callbacks
   - Native types `oh-package.json5`
 - **Layer 3 — OpenHarmony HAR Starter Templates (`templates/ohos/`)**:
   - `CMakeLists.txt` linking Lin-compiled `arm64-v8a`, `riscv64`, and `loongarch64` `.so` or `.a` libraries
@@ -28,11 +31,11 @@ Pure-Lin OpenHarmony (ArkTS / Node-API) native bridge code generator with `std.g
 
 ## Installation
 
-Add `ohos-bridge` to your `lin.toml`:
+Requires Lin `>= 0.22.0`. Add `ohos-bridge` to your `lin.toml`:
 
 ```toml
 [dependencies]
-ohos_bridge = { pkg = "lin-community/ohos-bridge", version = "0.1.3" }
+"lin-community/ohos-bridge" = "0.1.7"
 ```
 
 ---
