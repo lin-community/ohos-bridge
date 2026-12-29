@@ -25,13 +25,47 @@ fun ShouldExportFunc(fn: gen.FuncInfo, opts: Options) -> Bool {
 	if bridge_core.AttrsHas(fn.attrs, "OhosSkip") {
 		return false
 	}
-	if bridge_core.AttrsHas(fn.attrs, "OhosExport") {
+	if bridge_core.AttrsHas(fn.attrs, "OhosExport") || bridge_core.AttrsHas(fn.attrs, "OhosCallback") {
 		return true
 	}
 	if opts.includeAllExportAttrs && bridge_core.AttrsHas(fn.attrs, "Export") {
 		return true
 	}
 	false
+}
+
+fun ExtractOhosAsyncFlag(attrs: List[gen.AttrInfo]) -> Bool {
+	if let .Some(a) = bridge_core.AttrsGet(attrs, "OhosExport") {
+		if let .Some(v) = a.Arg("async", -1) {
+			let lo = v.Trim().ToAsciiLower()
+			return lo == "true" || lo == "1"
+		}
+		if let .Some(v) = a.Arg("isAsync", -1) {
+			let lo = v.Trim().ToAsciiLower()
+			return lo == "true" || lo == "1"
+		}
+	}
+	false
+}
+
+fun ExtractOhosCallbackInfo(attrs: List[gen.AttrInfo]) -> struct(Bool, String) {
+	if let .Some(cb) = bridge_core.AttrsGet(attrs, "OhosCallback") {
+		let ev = match cb.Arg("event", -1) {
+			.Some(v) => v.Trim()
+			.None => bridge_core.AttrArgTrimmed(cb, "callbackEvent", 0)
+		}
+		return .(true, ev)
+	}
+	if let .Some(a) = bridge_core.AttrsGet(attrs, "OhosExport") {
+		let ev = match a.Arg("callbackEvent", -1) {
+			.Some(v) => v.Trim()
+			.None => ""
+		}
+		if ev.Len() > 0 {
+			return .(true, ev)
+		}
+	}
+	.(false, "")
 }
 
 fun ExtractOhosDoc(attrs: List[gen.AttrInfo]) -> String {
@@ -368,6 +402,33 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 			}
 		}
 
+		let isAsync = ExtractOhosAsyncFlag(fn.attrs)
+		let cbInfo = ExtractOhosCallbackInfo(fn.attrs)
+		if isAsync && cbInfo.0 {
+			diags.Push(gen.Diagnostic{
+				severity: .Error
+				file: fn.file
+				line: fn.line
+				message: "function `" + fn.name + "` cannot be marked both async and callback"
+			})
+		}
+		if cbInfo.1.Len() > 0 && !IsValidCIdent(cbInfo.1) {
+			diags.Push(gen.Diagnostic{
+				severity: .Error
+				file: fn.file
+				line: fn.line
+				message: "invalid callbackEvent identifier `" + cbInfo.1 + "` on function `" + fn.name + "`"
+			})
+		}
+		if cbInfo.0 && resolvedRet != .Void {
+			diags.Push(gen.Diagnostic{
+				severity: .Error
+				file: fn.file
+				line: fn.line
+				message: "callback function `" + fn.name + "` must return Unit"
+			})
+		}
+
 		funcs.Push(OhosFunc{
 			jsName: jsName
 			cSymbol: cSym
@@ -376,6 +437,9 @@ pub fun ExtractModel(snap: gen.Snapshot, opts: Options) -> ExtractResult {
 			line: fn.line
 			params: params
 			retType: resolvedRet
+			isAsync: isAsync
+			isCallback: cbInfo.0
+			callbackEvent: cbInfo.1
 		})
 	}
 	SortOhosFuncs(var funcs)

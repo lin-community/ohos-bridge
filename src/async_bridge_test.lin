@@ -1,0 +1,118 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.gen
+import std.testing
+
+@Test
+fun TestOhosAsyncWorkTsfnAndHarCompat(t: ^testing.Test) {
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "/tmp/demo"
+		modules: []
+		structs: []
+		enums: []
+		functions: [
+			gen.FuncInfo{
+				name: "FetchData"
+				owner: ""
+				traitName: ""
+				modAlias: ""
+				vis: .Pub
+				file: "api.lin"
+				line: 10
+				attrs: [
+					MakeAttr("OhosExport", [MakeNamedArg("async", "true")]),
+					MakeAttr("Export", [MakeNamedArg("symbol", "lin_fetch_data")]),
+				]
+				typeParams: []
+				params: [
+					gen.ParamInfo{
+						name: "n"
+						typ: "I32"
+						resolvedType: "I32"
+						isVar: false
+						isSelf: false
+						isVariadic: false
+					},
+				]
+				retType: "I32"
+				resolvedRetType: "I32"
+			},
+			gen.FuncInfo{
+				name: "OnStatus"
+				owner: ""
+				traitName: ""
+				modAlias: ""
+				vis: .Pub
+				file: "api.lin"
+				line: 20
+				attrs: [
+					MakeAttr("OhosCallback", [MakeNamedArg("event", "status")]),
+					MakeAttr("Export", [MakeNamedArg("symbol", "lin_on_status")]),
+				]
+				typeParams: []
+				params: [
+					gen.ParamInfo{
+						name: "code"
+						typ: "I32"
+						resolvedType: "I32"
+						isVar: false
+						isSelf: false
+						isVariadic: false
+					},
+				]
+				retType: "Unit"
+				resolvedRetType: "Unit"
+			},
+		]
+	}
+	var opts = Options.ForModule("demo_async")
+	opts.harLayout = true
+	let ex = ExtractModel(snap, opts)
+	t.Assert(!ex.HasErrors(), "valid OHOS async + callback must pass")
+	let napiC = GenerateNapiC(ex.model, opts)
+	let indexDts = GenerateIndexDts(ex.model, opts)
+	let files = GenerateAll(ex.model, opts)
+	t.Assert(files.Len() >= 2, "HAR layout emits expected files")
+	t.Assert(napiC.Contains("napi_create_promise"), "napi_create_promise emitted")
+	t.Assert(napiC.Contains("napi_create_async_work"), "napi_create_async_work emitted")
+	t.Assert(napiC.Contains("napi_delete_async_work"), "napi_delete_async_work cleanup emitted")
+	t.Assert(napiC.Contains("napi_create_threadsafe_function"), "TSFN created")
+	t.Assert(napiC.Contains("napi_call_threadsafe_function"), "TSFN called")
+	t.Assert(napiC.Contains("napi_release_threadsafe_function"), "TSFN released")
+	t.Assert(indexDts.Contains("export function fetchDataAsync(n: number): Promise<number>;"), "ArkTS Promise<number>")
+	t.Assert(
+		indexDts.Contains("export function on_status(cb: (code: number) => void): () => void;"),
+		"ArkTS event unsubscribe",
+	)
+
+	// Reject bad callbackEvent identifier and non-Void return fail-closed.
+	let badSnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "/tmp/demo"
+		modules: []
+		structs: []
+		enums: []
+		functions: [
+			gen.FuncInfo{
+				name: "BadCb"
+				owner: ""
+				traitName: ""
+				modAlias: ""
+				vis: .Pub
+				file: "api.lin"
+				line: 5
+				attrs: [
+					MakeAttr("OhosCallback", [MakeNamedArg("event", "bad;event!")]),
+					MakeAttr("Export", [MakeNamedArg("symbol", "lin_bad_cb")]),
+				]
+				typeParams: []
+				params: []
+				retType: "I32"
+				resolvedRetType: "I32"
+			},
+		]
+	}
+	let badEx = ExtractModel(badSnap, opts)
+	t.Assert(badEx.HasErrors(), "invalid callbackEvent and non-Void return must fail closed")
+}

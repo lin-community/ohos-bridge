@@ -95,6 +95,17 @@ pub fun GenerateIndexDts(model: BridgeModel, opts: Options) -> String {
 		let params = FormatTsParamList(f.params, opts.i64AsBigInt)
 		let ret = f.retType.TsType(opts.i64AsBigInt)
 		AppendParts7(sb, "export function ", f.jsName, "(", params, "): ", ret, ";\n")
+		if opts.emitAsyncNapi && f.isAsync {
+			AppendParts7(sb, "export function ", f.jsName + "Async", "(", params, "): Promise<", ret, ">;\n")
+		}
+		if opts.emitAsyncNapi && (f.isCallback || f.callbackEvent.Len() > 0) {
+			let evName = if f.callbackEvent.Len() > 0 {
+				f.callbackEvent
+			} else {
+				f.jsName
+			}
+			AppendParts5(sb, "export function on_", evName, "(cb: (", params, ") => void): () => void;\n")
+		}
 		wroteSection = true
 	}
 
