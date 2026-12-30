@@ -1,0 +1,269 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.fs
+import std.gen
+import std.process
+import std.testing
+
+@Test
+fun TestAllScalarWidthsHandlesStructStringsAndEmptyModule(t: ^testing.Test) {
+	let model = BridgeModel{
+		moduleName: "full_types"
+		wrapperClassName: "FullTypes"
+		packageName: "libfull_types.so"
+		packageVersion: "0.1.0"
+		linLibName: "full_types_lin"
+		structs: [
+			OhosStruct{
+				name: "Config"
+				cName: "Config"
+				doc: "Native configuration."
+				file: "src/cfg.lin"
+				line: 2
+				fields: [
+					OhosField{
+						name: "label"
+						cName: "label"
+						typ: .Utf8String
+						isReadonly: true
+					},
+					OhosField{
+						name: "flags"
+						cName: "flags"
+						typ: .U32
+						isReadonly: false
+					},
+					OhosField{
+						name: "ctx"
+						cName: "ctx"
+						typ: .Handle
+						isReadonly: false
+					},
+				]
+			},
+		]
+		functions: [
+			OhosFunc{
+				jsName: "openSession"
+				cSymbol: "lin_open_session"
+				doc: ""
+				file: "src/cfg.lin"
+				line: 15
+				params: [
+					OhosParam{ name: "cfg"; typ: .Struct("Config") },
+					OhosParam{
+						name: "raw"
+						typ: .Bytes
+						hasLenPair: false
+						lenCType: ""
+					},
+				]
+				retType: .Handle
+			},
+			OhosFunc{
+				jsName: "mixScalars"
+				cSymbol: "lin_mix_scalars"
+				doc: ""
+				file: "src/cfg.lin"
+				line: 25
+				params: [
+					OhosParam{ name: "a"; typ: .I8 },
+					OhosParam{ name: "b"; typ: .U16 },
+					OhosParam{ name: "c"; typ: .U64 },
+					OhosParam{ name: "d"; typ: .F32 },
+				]
+				retType: .U32
+			},
+		]
+	}
+
+	let napi = GenerateNapiC(model, Options.ForModule("full_types"))
+	t.Assert(napi.Contains("ohos_free_Config"))
+	t.Assert(napi.Contains("ohos_free_Config(&arg_0);"))
+	t.Assert(napi.Contains("napi_get_value_uint32"))
+	t.Assert(napi.Contains("napi_create_uint32"))
+	t.Assert(napi.Contains("extern void *lin_open_session(Config cfg, const uint8_t *raw);"))
+	t.Assert(napi.Contains("extern uint32_t lin_mix_scalars(int8_t a, uint16_t b, uint64_t c, float d);"))
+
+	// Empty-function module must still emit valid C without zero-length descriptor array
+	let emptyModel = BridgeModel{
+		moduleName: "empty_mod"
+		wrapperClassName: "EmptyMod"
+		packageName: "libempty_mod.so"
+		packageVersion: "0.1.0"
+		linLibName: "empty_mod_lin"
+		structs: []
+		functions: []
+	}
+	let emptyNapi = GenerateNapiC(emptyModel, Options.ForModule("empty_mod"))
+	t.Assert(!emptyNapi.Contains("napi_property_descriptor desc[]"))
+	t.Assert(emptyNapi.Contains("return exports;"))
+}
+
+@Test
+fun TestE2ECrossCompileOhosTargetsSharedAndStatic(t: ^testing.Test) {
+	let tmpDir = ".lin/tmp/ohos_e2e_smoke"
+	_ = fs.EnsureDir(tmpDir)
+	let srcPath = tmpDir + "/math_bridge.lin"
+	let armSoPath = tmpDir + "/libmath_bridge_lin_arm64.so"
+	let armAPath = tmpDir + "/libmath_bridge_lin_arm64.a"
+	let rvSoPath = tmpDir + "/libmath_bridge_lin_rv64.so"
+	let laSoPath = tmpDir + "/libmath_bridge_lin_la64.so"
+
+	let linSrc = """
+		@When(BuildTarget.OS == .Ohos)
+		@NoGC
+		fun PlatformBias() -> I64 { 7 }
+
+		@When(BuildTarget.OS != .Ohos)
+		@NoGC
+		fun PlatformBias() -> I64 { 0 }
+
+		@Export("lin_ohos_add")
+		@NoGC
+		pub fun OhosAdd(a: I64, b: I64) -> I64 {
+			a + b + PlatformBias()
+		}
+
+		@Export("lin_ohos_scale")
+		@NoGC
+		pub fun OhosScale(x: F64, factor: F64) -> F64 {
+			x * factor
+		}
+		"""
+	match fs.WriteText(srcPath, linSrc) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to write E2E Lin fixture source")
+	}
+
+	let linBin = ResolveLinCompilerBin()
+
+	// 1. Cross-compile to OpenHarmony ARM64 shared library (`aarch64-ohos --shared`)
+	var cmdSo = process.Command.New(linBin)
+	cmdSo.Arg("build")
+	cmdSo.Arg(srcPath)
+	cmdSo.Arg("--target")
+	cmdSo.Arg("aarch64-ohos")
+	cmdSo.Arg("--shared")
+	cmdSo.Arg("-o")
+	cmdSo.Arg(armSoPath)
+	match cmdSo.Output() {
+		.Ok(out) => {
+			t.Assert(out.IsSuccess(), "lin build --target aarch64-ohos --shared failed: " + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute lin compiler (" + linBin + "): " + e.message)
+	}
+
+	t.Assert(fs.Exists(armSoPath), "expected OpenHarmony ARM64 .so artifact to exist")
+	let soBytes = fs.ReadText(armSoPath).Ok() ?? ""
+	t.Assert(soBytes.Len() > 1024, "OpenHarmony .so should be non-empty ELF64 binary")
+	// Verify ELF64 header: 0x7F 'E' 'L' 'F', EI_CLASS=2 (64-bit), EI_DATA=1 (LE), e_type=3 (ET_DYN), e_machine=183 (EM_AARCH64)
+	t.Equal(soBytes.ByteAt(0) as I64, 0x7F)
+	t.Equal(soBytes.ByteAt(1) as I64, b'E' as I64)
+	t.Equal(soBytes.ByteAt(2) as I64, b'L' as I64)
+	t.Equal(soBytes.ByteAt(3) as I64, b'F' as I64)
+	t.Equal(soBytes.ByteAt(4) as I64, 2)
+	t.Equal(soBytes.ByteAt(5) as I64, 1)
+	t.Equal(ReadU16LE(soBytes, 16), 3)
+	t.Equal(ReadU16LE(soBytes, 18), 183)
+	t.Assert(!soBytes.Contains("libc.so.6"), "OpenHarmony .so must not link glibc libc.so.6")
+	t.Assert(soBytes.Contains("libmath_bridge_lin_arm64.so"), "OpenHarmony .so should embed DT_SONAME")
+	t.Assert(soBytes.Contains("lin_ohos_add"), "OpenHarmony .so should export lin_ohos_add")
+	t.Assert(soBytes.Contains("lin_ohos_scale"), "OpenHarmony .so should export lin_ohos_scale")
+
+	// 2. Cross-compile to OpenHarmony ARM64 static library (`aarch64-ohos --static`)
+	var cmdA = process.Command.New(linBin)
+	cmdA.Arg("build")
+	cmdA.Arg(srcPath)
+	cmdA.Arg("--target")
+	cmdA.Arg("aarch64-ohos")
+	cmdA.Arg("--static")
+	cmdA.Arg("-o")
+	cmdA.Arg(armAPath)
+	match cmdA.Output() {
+		.Ok(out) => {
+			t.Assert(out.IsSuccess(), "lin build --target aarch64-ohos --static failed: " + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute lin compiler for static build: " + e.message)
+	}
+
+	t.Assert(fs.Exists(armAPath), "expected OpenHarmony ARM64 .a artifact to exist")
+	let aBytes = fs.ReadText(armAPath).Ok() ?? ""
+	t.Assert(aBytes.StartsWith("!<arch>\n"), "OpenHarmony .a should have GNU ar archive magic")
+	t.Assert(aBytes.Contains("lin_ohos_add"), "OpenHarmony .a should export lin_ohos_add")
+	t.Assert(aBytes.Contains("lin_ohos_scale"), "OpenHarmony .a should export lin_ohos_scale")
+
+	// 3. Cross-compile to OpenHarmony RISC-V 64 shared library (`riscv64-ohos --shared`, EM_RISCV = 243)
+	var cmdRv = process.Command.New(linBin)
+	cmdRv.Arg("build")
+	cmdRv.Arg(srcPath)
+	cmdRv.Arg("--target")
+	cmdRv.Arg("riscv64-ohos")
+	cmdRv.Arg("--shared")
+	cmdRv.Arg("-o")
+	cmdRv.Arg(rvSoPath)
+	match cmdRv.Output() {
+		.Ok(out) => {
+			t.Assert(out.IsSuccess(), "lin build --target riscv64-ohos --shared failed: " + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute lin compiler for riscv64-ohos: " + e.message)
+	}
+	let rvBytes = fs.ReadText(rvSoPath).Ok() ?? ""
+	t.Equal(ReadU16LE(rvBytes, 16), 3)
+	t.Equal(ReadU16LE(rvBytes, 18), 243)
+	t.Assert(rvBytes.Contains("lin_ohos_add"))
+
+	// 4. Cross-compile to OpenHarmony LoongArch64 shared library (`loongarch64-ohos --shared`, EM_LOONGARCH = 258)
+	var cmdLa = process.Command.New(linBin)
+	cmdLa.Arg("build")
+	cmdLa.Arg(srcPath)
+	cmdLa.Arg("--target")
+	cmdLa.Arg("loongarch64-ohos")
+	cmdLa.Arg("--shared")
+	cmdLa.Arg("-o")
+	cmdLa.Arg(laSoPath)
+	match cmdLa.Output() {
+		.Ok(out) => {
+			t.Assert(out.IsSuccess(), "lin build --target loongarch64-ohos --shared failed: " + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute lin compiler for loongarch64-ohos: " + e.message)
+	}
+	let laBytes = fs.ReadText(laSoPath).Ok() ?? ""
+	t.Equal(ReadU16LE(laBytes, 16), 3)
+	t.Equal(ReadU16LE(laBytes, 18), 258)
+	t.Assert(laBytes.Contains("lin_ohos_add"))
+
+	_ = fs.Remove(srcPath)
+	_ = fs.Remove(armSoPath)
+	_ = fs.Remove(armAPath)
+	_ = fs.Remove(rvSoPath)
+	_ = fs.Remove(laSoPath)
+}
+
+fun FindSubstringPos(haystack: String, needle: String) -> I64 {
+	let hLen = haystack.Len()
+	let nLen = needle.Len()
+	if nLen == 0 {
+		return 0
+	}
+	if nLen > hLen {
+		return -1
+	}
+	var i = 0
+	for i <= hLen - nLen {
+		var matched = true
+		var j = 0
+		for j < nLen {
+			if haystack.ByteAt(i + j) != needle.ByteAt(j) {
+				matched = false
+				break
+			}
+			j += 1
+		}
+		if matched {
+			return i
+		}
+		i += 1
+	}
+	-1
+}

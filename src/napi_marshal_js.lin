@@ -1,0 +1,266 @@
+//! Node-API (NAPI) value-to-JS marshaling emitters and extern parameter list helpers.
+
+import std.strings
+
+fun EmitValueToJs(
+	model: BridgeModel,
+	sb: StringBuilder,
+	indent: String,
+	srcExpr: String,
+	outJsVar: String,
+	typ: OhosType,
+	opts: Options,
+	label: String,
+	onFail: String,
+) {
+	let escLabel = EscapeCStr(label)
+	match typ {
+		.Void => {
+			AppendParts4(sb, indent, "if (napi_get_undefined(env, &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(
+				sb,
+				indent,
+				#"    napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create undefined\");\n",
+			)
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Bool => {
+			AppendParts6(sb, indent, "if (napi_get_boolean(env, ", srcExpr, ", &(", outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(
+				sb,
+				indent,
+				#"    napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create boolean\");\n",
+			)
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.I8 | .I16 | .I32 => {
+			AppendParts6(
+				sb,
+				indent,
+				"if (napi_create_int32(env, (int32_t)(",
+				srcExpr,
+				"), &(",
+				outJsVar,
+				")) != napi_ok) {\n",
+			)
+			AppendParts4(
+				sb,
+				indent,
+				#"    napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create int32\");\n",
+			)
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.U8 | .U16 | .U32 => {
+			AppendParts6(
+				sb,
+				indent,
+				"if (napi_create_uint32(env, (uint32_t)(",
+				srcExpr,
+				"), &(",
+				outJsVar,
+				")) != napi_ok) {\n",
+			)
+			AppendParts4(
+				sb,
+				indent,
+				#"    napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create uint32\");\n",
+			)
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.I64 => {
+			if opts.i64AsBigInt {
+				AppendParts6(
+					sb,
+					indent,
+					"if (napi_create_bigint_int64(env, (int64_t)(",
+					srcExpr,
+					"), &(",
+					outJsVar,
+					")) != napi_ok) {\n",
+				)
+			} else {
+				AppendParts6(
+					sb,
+					indent,
+					"if (napi_create_int64(env, (int64_t)(",
+					srcExpr,
+					"), &(",
+					outJsVar,
+					")) != napi_ok) {\n",
+				)
+			}
+			AppendParts4(
+				sb,
+				indent,
+				#"    napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create int64\");\n",
+			)
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.U64 => {
+			if opts.i64AsBigInt {
+				AppendParts6(
+					sb,
+					indent,
+					"if (napi_create_bigint_uint64(env, (uint64_t)(",
+					srcExpr,
+					"), &(",
+					outJsVar,
+					")) != napi_ok) {\n",
+				)
+			} else {
+				AppendParts6(
+					sb,
+					indent,
+					"if (napi_create_int64(env, (int64_t)(",
+					srcExpr,
+					"), &(",
+					outJsVar,
+					")) != napi_ok) {\n",
+				)
+			}
+			AppendParts4(
+				sb,
+				indent,
+				#"    napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create uint64\");\n",
+			)
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.F32 | .F64 => {
+			AppendParts6(
+				sb,
+				indent,
+				"if (napi_create_double(env, (double)(",
+				srcExpr,
+				"), &(",
+				outJsVar,
+				")) != napi_ok) {\n",
+			)
+			AppendParts4(
+				sb,
+				indent,
+				#"    napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create double\");\n",
+			)
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Utf8String => {
+			AppendParts4(sb, indent, "if ((", srcExpr, ") == NULL) {\n")
+			AppendParts4(sb, indent, #"    if (napi_create_string_utf8(env, "", 0, &("#, outJsVar, ")) != napi_ok) {\n")
+			AppendParts4(
+				sb,
+				indent,
+				#"        napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create string\");\n",
+			)
+			AppendParts4(sb, indent, "        ", onFail, "\n")
+			AppendParts2(sb, indent, "    }\n")
+			AppendParts6(
+				sb,
+				indent,
+				"} else if (napi_create_string_utf8(env, ",
+				srcExpr,
+				", NAPI_AUTO_LENGTH, &(",
+				outJsVar,
+				")) != napi_ok) {\n",
+			)
+			AppendParts4(
+				sb,
+				indent,
+				#"    napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create UTF-8 string\");\n",
+			)
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Handle | .Bytes => {
+			AppendParts6(
+				sb,
+				indent,
+				"if (napi_create_bigint_uint64(env, (uint64_t)(uintptr_t)(",
+				srcExpr,
+				"), &(",
+				outJsVar,
+				")) != napi_ok) {\n",
+			)
+			AppendParts4(
+				sb,
+				indent,
+				#"    napi_throw_error(env, "EINTERNAL", ""#,
+				escLabel,
+				": failed to create handle\");\n",
+			)
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+		.Struct(sName) => {
+			let cName = ResolveStructCName(model, sName)
+			AppendParts8(sb, indent, "if (!ohos_to_js_", cName, "(env, ", srcExpr, ", &(", outJsVar, "))) {\n")
+			AppendParts4(sb, indent, "    ", onFail, "\n")
+			AppendParts2(sb, indent, "}\n")
+		}
+	}
+}
+
+fun EmitExternParamList(params: List[OhosParam]) -> String {
+	if params.Len() == 0 {
+		return "void"
+	}
+	let sb = StringBuilder.WithCapacity(32 + params.Len() * 28)
+	var count = 0
+	for p in params {
+		if count > 0 {
+			sb.Append(", ")
+		}
+		let cName = SanitizeCIdent(p.name)
+		sb.Append(p.typ.CType())
+		if !p.typ.CType().EndsWith("*") {
+			sb.Append(" ")
+		}
+		sb.Append(cName)
+		count += 1
+		if p.hasLenPair {
+			AppendParts5(sb, ", ", p.lenCType, " ", cName, "_len")
+			count += 1
+		}
+	}
+	sb.Build()
+}
+
+fun FuncNeedsCleanup(model: BridgeModel, f: OhosFunc) -> Bool {
+	for p in f.params {
+		match p.typ {
+			.Utf8String => return true
+			.Struct(sName) => {
+				if let .Some(st) = FindStructByName(model, sName) {
+					if StructHasUtf8Field(model, st) {
+						return true
+					}
+				}
+			}
+			_ => {}
+		}
+	}
+	false
+}

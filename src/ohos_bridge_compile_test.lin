@@ -1,0 +1,558 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.fs
+import std.gen
+import std.process
+import std.testing
+
+@Test
+fun TestGeneratedNapiCCompilesAndExecutesWithStub(t: ^testing.Test) {
+	let tmpDir = t.TempDir().Replace("\\", "/")
+	let napiDir = tmpDir + "/napi"
+	match fs.EnsureDir(napiDir) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to create napi stub dir")
+	}
+
+	// Minimal OpenHarmony napi/native_api.h stub for C11 compilation & runtime execution verification
+	let nativeApiH = NapiStubHeader()
+
+	match fs.WriteText(napiDir + "/native_api.h", nativeApiH) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to write napi/native_api.h stub")
+	}
+
+	// Build a model exercising all three P0 fixes together:
+	// 1. Alpha embeds Zeta by value (Alpha < Zeta alphabetically), Envelope embeds Alpha.
+	// 2. Envelope has NO direct Utf8String field; Alpha and Zeta have Utf8String fields.
+	// 3. roundTripHandle passes & returns a 64-bit void* handle (default i64AsBigInt = false).
+	let model = BridgeModel{
+		moduleName: "nested_kit"
+		wrapperClassName: "NestedKit"
+		packageName: "libnested_kit.so"
+		packageVersion: "0.1.0"
+		linLibName: "nested_kit_lin"
+		structs: [
+			OhosStruct{
+				name: "Alpha"
+				cName: "Alpha"
+				doc: ""
+				file: "src/n.lin"
+				line: 1
+				fields: [
+					OhosField{
+						name: "title"
+						cName: "title"
+						typ: .Utf8String
+						isReadonly: false
+					},
+					OhosField{
+						name: "z1"
+						cName: "z1"
+						typ: .Struct("Zeta")
+						isReadonly: false
+					},
+					OhosField{
+						name: "z2"
+						cName: "z2"
+						typ: .Struct("Zeta")
+						isReadonly: false
+					},
+					OhosField{
+						name: "count"
+						cName: "count"
+						typ: .I32
+						isReadonly: false
+					},
+				]
+			},
+			OhosStruct{
+				name: "Envelope"
+				cName: "Envelope"
+				doc: ""
+				file: "src/n.lin"
+				line: 10
+				fields: [
+					OhosField{
+						name: "alpha"
+						cName: "alpha"
+						typ: .Struct("Alpha")
+						isReadonly: false
+					},
+					OhosField{
+						name: "handle"
+						cName: "handle"
+						typ: .Handle
+						isReadonly: false
+					},
+				]
+			},
+			OhosStruct{
+				name: "Zeta"
+				cName: "Zeta"
+				doc: ""
+				file: "src/n.lin"
+				line: 20
+				fields: [
+					OhosField{
+						name: "label"
+						cName: "label"
+						typ: .Utf8String
+						isReadonly: false
+					},
+					OhosField{
+						name: "code"
+						cName: "code"
+						typ: .I32
+						isReadonly: false
+					},
+				]
+			},
+		]
+		functions: [
+			OhosFunc{
+				jsName: "consumeEnvelope"
+				cSymbol: "lin_consume_envelope"
+				doc: ""
+				file: "src/n.lin"
+				line: 30
+				params: [OhosParam{ name: "env"; typ: .Struct("Envelope") }]
+				retType: .I32
+			},
+			OhosFunc{
+				jsName: "roundTripHandle"
+				cSymbol: "lin_round_trip_handle"
+				doc: ""
+				file: "src/n.lin"
+				line: 40
+				params: [OhosParam{ name: "ptr"; typ: .Handle }]
+				retType: .Handle
+			},
+		]
+	}
+
+	let napiC = GenerateNapiC(model, Options.ForModule("nested_kit"))
+	let cPath = tmpDir + "/nested_kit_napi.c"
+	let oPath = tmpDir + "/nested_kit_napi.o"
+	match fs.WriteText(cPath, napiC) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to write generated nested_kit_napi.c")
+	}
+
+	// Step 1: Compile standalone unmodified generated C with strict C11 -Wall -Wextra -Werror
+	var ccObj = process.Command.New("cc")
+	ccObj.Arg("-std=c11")
+	ccObj.Arg("-Wall")
+	ccObj.Arg("-Wextra")
+	ccObj.Arg("-Werror")
+	ccObj.Arg("-I" + tmpDir)
+	ccObj.Arg("-c")
+	ccObj.Arg(cPath)
+	ccObj.Arg("-o")
+	ccObj.Arg(oPath)
+	match ccObj.Output() {
+		.Ok(out) => {
+			t.Assert(out.IsSuccess(), "strict C11 compile of generated NAPI C failed:\n" + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute cc: " + e.message)
+	}
+
+	// Step 2: Compile & run a C driver that verifies runtime leak-free nested UTF-8 cleanup
+	// (both normal & partial-unmarshal failure paths) and lossless 64-bit pointer BigInt round-trip.
+	let driverC = """
+		#include <assert.h>
+		#include <stdbool.h>
+		#include <stddef.h>
+		#include <stdint.h>
+		#include <stdio.h>
+		#include <stdlib.h>
+		#include <string.h>
+
+		#define MAX_TRACKED 256
+		static void *g_live_ptrs[MAX_TRACKED];
+		static int g_live_allocs = 0;
+		static int g_total_allocs = 0;
+		static int g_double_frees = 0;
+
+		static void *test_malloc(size_t n) {
+		    void *p = malloc(n);
+		    assert(p != NULL);
+		    for (int i = 0; i < MAX_TRACKED; i++) {
+		        if (g_live_ptrs[i] == NULL) {
+		            g_live_ptrs[i] = p;
+		            g_live_allocs++;
+		            g_total_allocs++;
+		            return p;
+		        }
+		    }
+		    assert(0 && "tracking table overflow");
+		    return p;
+		}
+
+		static void test_free(void *p) {
+		    if (p == NULL) {
+		        return;
+		    }
+		    for (int i = 0; i < MAX_TRACKED; i++) {
+		        if (g_live_ptrs[i] == p) {
+		            g_live_ptrs[i] = NULL;
+		            g_live_allocs--;
+		            free(p);
+		            return;
+		        }
+		    }
+		    g_double_frees++;
+		}
+
+		#define malloc(n) test_malloc(n)
+		#define free(p) test_free(p)
+
+		#include "nested_kit_napi.c"
+
+		#undef malloc
+		#undef free
+
+		typedef struct FakeProp {
+		    const char *name;
+		    napi_value val;
+		} FakeProp;
+
+		struct napi_value__ {
+		    napi_valuetype type;
+		    int32_t i32;
+		    uint64_t u64;
+		    bool lossless;
+		    const char *str;
+		    FakeProp props[8];
+		    int prop_count;
+		};
+
+		struct napi_callback_info__ {
+		    size_t argc;
+		    napi_value argv[4];
+		};
+
+		struct napi_env__ {
+		    int error_count;
+		    const char *last_err_code;
+		    const char *last_err_msg;
+		};
+
+		static struct napi_value__ g_pool[64];
+		static int g_pool_used = 0;
+
+		static napi_value alloc_val(napi_valuetype ty) {
+		    assert(g_pool_used < 64);
+		    napi_value v = &g_pool[g_pool_used++];
+		    memset(v, 0, sizeof(*v));
+		    v->type = ty;
+		    v->lossless = true;
+		    return v;
+		}
+
+		static napi_value mk_str(const char *s) {
+		    napi_value v = alloc_val(napi_string);
+		    v->str = s;
+		    return v;
+		}
+
+		static napi_value mk_i32(int32_t x) {
+		    napi_value v = alloc_val(napi_number);
+		    v->i32 = x;
+		    return v;
+		}
+
+		static napi_value mk_bigint(uint64_t u, bool lossless) {
+		    napi_value v = alloc_val(napi_bigint);
+		    v->u64 = u;
+		    v->lossless = lossless;
+		    return v;
+		}
+
+		static napi_value mk_obj(void) {
+		    return alloc_val(napi_object);
+		}
+
+		static void obj_set(napi_value obj, const char *k, napi_value val) {
+		    assert(obj->prop_count < 8);
+		    obj->props[obj->prop_count].name = k;
+		    obj->props[obj->prop_count].val = val;
+		    obj->prop_count++;
+		}
+
+		napi_status napi_typeof(napi_env env, napi_value value, napi_valuetype *result) {
+		    (void)env;
+		    if (!value || !result) return napi_invalid_arg;
+		    *result = value->type;
+		    return napi_ok;
+		}
+
+		napi_status napi_throw_error(napi_env env, const char *code, const char *msg) {
+		    env->error_count++;
+		    env->last_err_code = code;
+		    env->last_err_msg = msg;
+		    return napi_ok;
+		}
+
+		napi_status napi_get_value_int32(napi_env env, napi_value value, int32_t *result) {
+		    (void)env;
+		    if (!value || value->type != napi_number) return napi_invalid_arg;
+		    *result = value->i32;
+		    return napi_ok;
+		}
+
+		napi_status napi_create_int32(napi_env env, int32_t value, napi_value *result) {
+		    (void)env;
+		    *result = mk_i32(value);
+		    return napi_ok;
+		}
+
+		napi_status napi_get_value_string_utf8(napi_env env, napi_value value, char *buf, size_t bufsize, size_t *result) {
+		    (void)env;
+		    if (!value || value->type != napi_string) return napi_invalid_arg;
+		    size_t len = strlen(value->str);
+		    if (buf == NULL) {
+		        *result = len;
+		        return napi_ok;
+		    }
+		    size_t n = (bufsize > 0 && len >= bufsize) ? (bufsize - 1) : len;
+		    memcpy(buf, value->str, n);
+		    buf[n] = 0;
+		    *result = n;
+		    return napi_ok;
+		}
+
+		napi_status napi_create_string_utf8(napi_env env, const char *str, size_t length, napi_value *result) {
+		    (void)env;
+		    (void)length;
+		    *result = mk_str(str);
+		    return napi_ok;
+		}
+
+		napi_status napi_get_value_bigint_uint64(napi_env env, napi_value value, uint64_t *result, bool *lossless) {
+		    (void)env;
+		    if (!value || value->type != napi_bigint) return napi_invalid_arg;
+		    *result = value->u64;
+		    *lossless = value->lossless;
+		    return napi_ok;
+		}
+
+		napi_status napi_create_bigint_uint64(napi_env env, uint64_t value, napi_value *result) {
+		    (void)env;
+		    *result = mk_bigint(value, true);
+		    return napi_ok;
+		}
+
+		napi_status napi_create_object(napi_env env, napi_value *result) {
+		    (void)env;
+		    *result = mk_obj();
+		    return napi_ok;
+		}
+
+		napi_status napi_get_named_property(napi_env env, napi_value object, const char *utf8name, napi_value *result) {
+		    (void)env;
+		    if (!object || object->type != napi_object) return napi_invalid_arg;
+		    for (int i = 0; i < object->prop_count; i++) {
+		        if (strcmp(object->props[i].name, utf8name) == 0) {
+		            *result = object->props[i].val;
+		            return napi_ok;
+		        }
+		    }
+		    return napi_generic_failure;
+		}
+
+		napi_status napi_set_named_property(napi_env env, napi_value object, const char *utf8name, napi_value value) {
+		    (void)env;
+		    obj_set(object, utf8name, value);
+		    return napi_ok;
+		}
+
+		napi_status napi_get_cb_info(napi_env env, napi_callback_info cbinfo, size_t *argc, napi_value *argv, napi_value *this_arg, void **data) {
+		    (void)env;
+		    (void)this_arg;
+		    (void)data;
+		    size_t n = cbinfo->argc;
+		    if (argv && *argc < n) n = *argc;
+		    for (size_t i = 0; i < n; i++) {
+		        argv[i] = cbinfo->argv[i];
+		    }
+		    *argc = cbinfo->argc;
+		    return napi_ok;
+		}
+
+		static napi_property_descriptor g_exported[8];
+		static size_t g_exported_count = 0;
+
+		napi_status napi_define_properties(napi_env env, napi_value object, size_t property_count, const napi_property_descriptor *properties) {
+		    (void)env;
+		    (void)object;
+		    assert(property_count <= 8);
+		    for (size_t i = 0; i < property_count; i++) {
+		        g_exported[i] = properties[i];
+		    }
+		    g_exported_count = property_count;
+		    return napi_ok;
+		}
+
+		static napi_module *g_registered_mod = NULL;
+		void napi_module_register(napi_module *mod) {
+		    g_registered_mod = mod;
+		}
+
+		// Native Lin @Export stub implementations verified by the driver
+		static int g_seen_envelope_calls = 0;
+		static uintptr_t g_seen_handle = 0;
+
+		int32_t lin_consume_envelope(Envelope e) {
+		    g_seen_envelope_calls++;
+		    assert(strcmp(e.alpha.title, "outer-title") == 0);
+		    assert(strcmp(e.alpha.z1.label, "zeta-one") == 0);
+		    assert(e.alpha.z1.code == 11);
+		    assert(strcmp(e.alpha.z2.label, "zeta-two") == 0);
+		    assert(e.alpha.z2.code == 22);
+		    assert(e.alpha.count == 99);
+		    assert((uintptr_t)e.handle == (uintptr_t)0xFFFF800012345679ULL);
+		    return e.alpha.z1.code + e.alpha.z2.code + e.alpha.count;
+		}
+
+		void *lin_round_trip_handle(void *ptr) {
+		    g_seen_handle = (uintptr_t)ptr;
+		    return (void *)(uintptr_t)0xDEADBEEFCAFEBABFULL;
+		}
+
+		static napi_callback find_cb(const char *name) {
+		    for (size_t i = 0; i < g_exported_count; i++) {
+		        if (strcmp(g_exported[i].utf8name, name) == 0) {
+		            return g_exported[i].method;
+		        }
+		    }
+		    return NULL;
+		}
+
+		int main(void) {
+		    assert(g_registered_mod != NULL);
+		    struct napi_env__ env;
+		    memset(&env, 0, sizeof(env));
+		    napi_value exports = mk_obj();
+		    assert(g_registered_mod->nm_register_func(&env, exports) == exports);
+
+		    napi_callback cb_consume = find_cb("consumeEnvelope");
+		    napi_callback cb_handle = find_cb("roundTripHandle");
+		    assert(cb_consume != NULL);
+		    assert(cb_handle != NULL);
+
+		    // Case 1: Full valid nested Envelope -> verifies recursive free with 0 leaks & 0 double-frees
+		    napi_value z1 = mk_obj();
+		    obj_set(z1, "label", mk_str("zeta-one"));
+		    obj_set(z1, "code", mk_i32(11));
+
+		    napi_value z2 = mk_obj();
+		    obj_set(z2, "label", mk_str("zeta-two"));
+		    obj_set(z2, "code", mk_i32(22));
+
+		    napi_value alpha = mk_obj();
+		    obj_set(alpha, "title", mk_str("outer-title"));
+		    obj_set(alpha, "z1", z1);
+		    obj_set(alpha, "z2", z2);
+		    obj_set(alpha, "count", mk_i32(99));
+
+		    napi_value env_obj = mk_obj();
+		    obj_set(env_obj, "alpha", alpha);
+		    obj_set(env_obj, "handle", mk_bigint(0xFFFF800012345679ULL, true));
+
+		    struct napi_callback_info__ info1 = { 1, { env_obj, NULL, NULL, NULL } };
+		    napi_value res1 = cb_consume(&env, &info1);
+		    assert(res1 != NULL && res1->type == napi_number && res1->i32 == 132);
+		    assert(g_seen_envelope_calls == 1);
+		    assert(g_total_allocs == 3);
+		    assert(g_live_allocs == 0);
+		    assert(g_double_frees == 0);
+		    assert(env.error_count == 0);
+
+		    // Case 2: Partial unmarshal failure inside nested z2.code after title, z1.label, z2.label were malloc'd
+		    napi_value bad_z2 = mk_obj();
+		    obj_set(bad_z2, "label", mk_str("zeta-two-partial"));
+		    obj_set(bad_z2, "code", mk_str("not-a-number"));
+
+		    napi_value bad_alpha = mk_obj();
+		    obj_set(bad_alpha, "title", mk_str("outer-partial"));
+		    obj_set(bad_alpha, "z1", z1);
+		    obj_set(bad_alpha, "z2", bad_z2);
+		    obj_set(bad_alpha, "count", mk_i32(99));
+
+		    napi_value bad_env_obj = mk_obj();
+		    obj_set(bad_env_obj, "alpha", bad_alpha);
+		    obj_set(bad_env_obj, "handle", mk_bigint(0xFFFF800012345679ULL, true));
+
+		    struct napi_callback_info__ info2 = { 1, { bad_env_obj, NULL, NULL, NULL } };
+		    napi_value res2 = cb_consume(&env, &info2);
+		    assert(res2 == NULL);
+		    assert(env.error_count > 0);
+		    assert(g_live_allocs == 0);
+		    assert(g_double_frees == 0);
+
+		    // Case 3: Failure on Envelope.handle AFTER Envelope.alpha fully succeeded (all 3 nested strings allocated)
+		    env.error_count = 0;
+		    napi_value bad_handle_env = mk_obj();
+		    obj_set(bad_handle_env, "alpha", alpha);
+		    obj_set(bad_handle_env, "handle", mk_i32(12345));
+
+		    struct napi_callback_info__ info3 = { 1, { bad_handle_env, NULL, NULL, NULL } };
+		    napi_value res3 = cb_consume(&env, &info3);
+		    assert(res3 == NULL);
+		    assert(env.error_count > 0);
+		    assert(g_live_allocs == 0);
+		    assert(g_double_frees == 0);
+
+		    // Case 4: Exact 64-bit pointer BigInt round-trip (> 2^53 with odd low bit)
+		    env.error_count = 0;
+		    const uint64_t high_ptr = 0xFFFF800012345679ULL;
+		    struct napi_callback_info__ info4 = { 1, { mk_bigint(high_ptr, true), NULL, NULL, NULL } };
+		    napi_value res4 = cb_handle(&env, &info4);
+		    assert(res4 != NULL && res4->type == napi_bigint);
+		    assert(g_seen_handle == (uintptr_t)high_ptr);
+		    assert(res4->u64 == 0xDEADBEEFCAFEBABFULL);
+		    assert(env.error_count == 0);
+
+		    // Case 5: Lossy BigInt handle (> 64-bit or negative) must be rejected with EINVAL
+		    struct napi_callback_info__ info5 = { 1, { mk_bigint(42ULL, false), NULL, NULL, NULL } };
+		    napi_value res5 = cb_handle(&env, &info5);
+		    assert(res5 == NULL);
+		    assert(env.error_count == 1);
+		    assert(strcmp(env.last_err_code, "EINVAL") == 0);
+
+		    return 0;
+		}
+		"""
+
+	let driverPath = tmpDir + "/driver.c"
+	let binPath = tmpDir + "/driver"
+	match fs.WriteText(driverPath, driverC) {
+		.Ok(_) => {}
+		.Err(_) => t.Fail("failed to write C driver harness")
+	}
+
+	var ccDriver = process.Command.New("cc")
+	ccDriver.Arg("-std=c11")
+	ccDriver.Arg("-Wall")
+	ccDriver.Arg("-Wextra")
+	ccDriver.Arg("-Werror")
+	ccDriver.Arg("-I" + tmpDir)
+	ccDriver.Arg(driverPath)
+	ccDriver.Arg("-o")
+	ccDriver.Arg(binPath)
+	match ccDriver.Output() {
+		.Ok(out) => {
+			t.Assert(out.IsSuccess(), "C driver harness compile failed:\n" + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to compile C driver harness: " + e.message)
+	}
+
+	let runDriver = process.Command.New(binPath)
+	match runDriver.Output() {
+		.Ok(out) => {
+			t.Assert(out.IsSuccess(), "C driver harness execution failed:\n" + out.stderr + out.stdout)
+		}
+		.Err(e) => t.Fail("failed to execute C driver harness: " + e.message)
+	}
+}

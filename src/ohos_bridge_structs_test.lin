@@ -1,0 +1,119 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.gen
+import std.process
+import std.testing
+
+@Test
+fun TestRawPointerAlwaysUsesBigInt(t: ^testing.Test) {
+	let stHandleBox = gen.StructInfo{
+		name: "HandleBox"
+		modAlias: ""
+		file: "src/ptr.lin"
+		line: 2
+		vis: .Pub
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [
+			gen.FieldInfo{
+				name: "ctx"
+				line: 3
+				typ: "*CVoid"
+				resolvedType: "*CVoid"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "raw"
+				line: 4
+				typ: "*U8"
+				resolvedType: "*U8"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "seq"
+				line: 5
+				typ: "I64"
+				resolvedType: "I64"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+		]
+	}
+
+	let fnTouchPtr = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "TouchPtr"
+		modAlias: ""
+		file: "src/ptr.lin"
+		line: 12
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("lin_touch_ptr")])]
+		typeParams: []
+		params: [
+			gen.ParamInfo{
+				name: "ctx"
+				typ: "*CVoid"
+				resolvedType: "*CVoid"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+			gen.ParamInfo{
+				name: "offset"
+				typ: "I64"
+				resolvedType: "I64"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+			gen.ParamInfo{
+				name: "box"
+				typ: "HandleBox"
+				resolvedType: "HandleBox"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
+		retType: "*CVoid"
+		resolvedRetType: "*CVoid"
+	}
+
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "ptr_demo"
+		modules: []
+		structs: [stHandleBox]
+		enums: []
+		functions: [fnTouchPtr]
+	}
+
+	// Default options: i64AsBigInt == false, yet raw pointers MUST STILL use BigInt!
+	let defaultOpts = Options.ForModule("ptr_kit")
+	t.Assert(!defaultOpts.i64AsBigInt)
+	let res = ExtractModel(snap, defaultOpts)
+	t.Assert(!res.HasErrors())
+
+	let dts = GenerateIndexDts(res.model, defaultOpts)
+	t.Assert(dts.Contains("  ctx: bigint;\n"))
+	t.Assert(dts.Contains("  raw: bigint;\n"))
+	t.Assert(dts.Contains("  seq: number;\n"))
+	t.Assert(dts.Contains("export function touchPtr(ctx: bigint, offset: number, box: HandleBox): bigint;"))
+
+	let ets = GenerateArkTsWrapper(res.model, defaultOpts)
+	t.Assert(ets.Contains("export function touchPtr(ctx: bigint, offset: number, box: HandleBox): bigint {"))
+
+	let napi = GenerateNapiC(res.model, defaultOpts)
+	t.Assert(napi.Contains("napi_get_value_bigint_uint64(env, argv[0], &_ptr, &_lossless) != napi_ok || !_lossless"))
+	t.Assert(napi.Contains("napi_create_bigint_uint64(env, (uint64_t)(uintptr_t)(native_ret), &(result))"))
+	t.Assert(napi.Contains("napi_create_bigint_uint64(env, (uint64_t)(uintptr_t)(val.ctx), &(_fval))"))
+	t.Assert(napi.Contains("napi_get_value_int64(env, argv[1], &(arg_1))"))
+	t.Assert(!napi.Contains("expected numeric handle"))
+	t.Assert(!napi.Contains("(int64_t)(uintptr_t)"))
+}

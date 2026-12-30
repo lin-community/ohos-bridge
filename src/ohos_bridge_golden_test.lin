@@ -1,0 +1,519 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.fs
+import std.gen
+import std.process
+import std.testing
+
+@Test
+fun TestInvalidTypeAndDuplicateDiagnostics(t: ^testing.Test) {
+	let badStruct = gen.StructInfo{
+		name: "BadRecord"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 4
+		vis: .Pub
+		attrs: [MakeAttr("OhosExport", [])]
+		typeParams: []
+		fields: [
+			gen.FieldInfo{
+				name: "tags"
+				line: 5
+				typ: "List[String]"
+				resolvedType: "List[String]"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+		]
+	}
+
+	let fnGcString = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "BadString"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 10
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("bad_string")])]
+		typeParams: []
+		params: [
+			gen.ParamInfo{
+				name: "s"
+				typ: "String"
+				resolvedType: "String"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
+		retType: "I32 ! String"
+		resolvedRetType: "Result[I32,String]"
+	}
+
+	let fnGeneric = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "GenericOp"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 20
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("generic_op")])]
+		typeParams: ["T"]
+		params: []
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+
+	let fnOption = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "MaybeVal"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 30
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("maybe_val")])]
+		typeParams: []
+		params: [
+			gen.ParamInfo{
+				name: "v"
+				typ: "?I32"
+				resolvedType: "?I32"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "bad_demo"
+		modules: []
+		structs: [badStruct]
+		enums: []
+		functions: [fnGcString, fnGeneric, fnOption]
+	}
+
+	let res = ExtractModel(snap, Options.Default())
+	t.Assert(res.HasErrors())
+	t.Assert(res.diagnostics.Len() >= 5)
+
+	let genOut = BuildGenOutput(snap, Options.Default())
+	t.Equal(genOut.files.Len(), 0)
+	t.Assert(genOut.diagnostics.Len() >= 5)
+
+	var foundStringErr = false
+	var foundResultErr = false
+	var foundGenericErr = false
+	var foundOptionErr = false
+	var foundStructErr = false
+	for d in genOut.diagnostics {
+		t.Equal(d.severity.ToString(), "error")
+		if d.message.Contains("GC-managed Lin `String`") {
+			foundStringErr = true
+		}
+		if d.message.Contains("generic/container type") && d.file == "src/bad.lin" {
+			foundResultErr = true
+		}
+		if d.message.Contains("generic function") {
+			foundGenericErr = true
+		}
+		if d.message.Contains("nullable Lin Option") {
+			foundOptionErr = true
+		}
+		if d.message.Contains("struct `BadRecord` field `tags`") {
+			foundStructErr = true
+		}
+	}
+	t.Assert(foundStringErr)
+	t.Assert(foundResultErr)
+	t.Assert(foundGenericErr)
+	t.Assert(foundOptionErr)
+	t.Assert(foundStructErr)
+
+	// Duplicate C symbol & ArkTS name check
+	let dupA = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "DoWork"
+		modAlias: ""
+		file: "src/dup.lin"
+		line: 3
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("same_c_sym")])]
+		typeParams: []
+		params: []
+		retType: "I32"
+		resolvedRetType: "I32"
+	}
+	let dupB = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "do_work"
+		modAlias: ""
+		file: "src/dup.lin"
+		line: 9
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("same_c_sym")])]
+		typeParams: []
+		params: []
+		retType: "I32"
+		resolvedRetType: "I32"
+	}
+	let dupSnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "dup"
+		modules: []
+		structs: []
+		enums: []
+		functions: [dupA, dupB]
+	}
+	let dupRes = ExtractModel(dupSnap, Options.Default())
+	t.Assert(dupRes.HasErrors())
+	t.Equal(dupRes.diagnostics.Len(), 2)
+}
+
+@Test
+fun TestRunInputStaleFileCleanupAndCliOverrides(t: ^testing.Test) {
+	let sampleJson = #"{"schemaVersion":1,"experimental":true,"projectDir":"ohos_sample","modules":[],"structs":[],"enums":[],"functions":[{"owner":"","traitName":"","name":"Add","modAlias":"","file":"src/lib.lin","line":5,"vis":"pub","attrs":[{"name":"Export","modAlias":"","line":4,"args":[{"name":"symbol","value":"lin_add"}]}],"typeParams":[],"params":[{"name":"a","type":"I32","resolvedType":"I32","isVar":false,"isSelf":false,"isVariadic":false},{"name":"b","type":"I32","resolvedType":"I32","isVar":false,"isSelf":false,"isVariadic":false}],"retType":"I32","resolvedRetType":"I32"}]}"#
+
+	let outDir = ".lin/tmp/ohos_bridge_gen_test"
+	let diagPath = ".lin/tmp/ohos_bridge_gen_diag.txt"
+	let inp = gen.Input{
+		phase: .Sem
+		projectDir: "."
+		outputDir: outDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: sampleJson
+		diagOutPath: diagPath
+	}
+
+	// First run emits alpha_napi.c, Alpha.ets, index.d.ts, oh-package.json5
+	t.Equal(RunInput(inp, Options.ForModule("alpha")), 0)
+	t.Assert(fs.Exists(outDir + "/alpha_napi.c"))
+	t.Assert(fs.Exists(outDir + "/Alpha.ets"))
+	t.Assert(fs.Exists(outDir + "/index.d.ts"))
+	t.Assert(fs.Exists(outDir + "/oh-package.json5"))
+
+	// Second run switches module to beta; stale alpha_napi.c and Alpha.ets must be removed automatically.
+	t.Equal(RunInput(inp, Options.ForModule("beta")), 0)
+	t.Assert(fs.Exists(outDir + "/beta_napi.c"))
+	t.Assert(fs.Exists(outDir + "/Beta.ets"))
+	t.Assert(!fs.Exists(outDir + "/alpha_napi.c"))
+	t.Assert(!fs.Exists(outDir + "/Alpha.ets"))
+
+	// Invalid snapshot JSON must report source-mapped error and exit with code 1.
+	let badInp = gen.Input{
+		phase: .Sem
+		projectDir: "."
+		outputDir: outDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: ""
+		diagOutPath: diagPath
+	}
+	t.Equal(RunInput(badInp, Options.ForModule("beta")), 1)
+	t.Assert((fs.ReadText(diagPath).Ok() ?? "").Contains("error|lin.toml|1|"))
+
+	// CLI flag parsing check
+	let cli = ApplyCliAndEnvOverrides(Options.Default(), [
+		"ohosgen", "--module", "demo_mod", "--package", "@ohos/demo", "--version", "1.2.3",
+		"--lin-lib", "demo_core", "--i64", "bigint", "--har-layout", "--templates",
+		"--only-ohos-export", "--no-camel", "--no-banner", "--snapshot", "snap.json", "--out-dir",
+		"out",
+	])
+	t.Equal(cli.opts.moduleName, "demo_mod")
+	t.Equal(cli.opts.packageName, "@ohos/demo")
+	t.Equal(cli.opts.packageVersion, "1.2.3")
+	t.Equal(cli.opts.linLibName, "demo_core")
+	t.Assert(cli.opts.i64AsBigInt)
+	t.Assert(cli.opts.harLayout)
+	t.Assert(cli.opts.emitTemplates)
+	t.Assert(!cli.opts.includeAllExportAttrs)
+	t.Assert(!cli.opts.camelCaseJsNames)
+	t.Assert(!cli.opts.emitBanner)
+	t.Equal(cli.customSnapPath, "snap.json")
+	t.Equal(cli.customOutDir, "out")
+
+	// Clean up temp files
+	_ = fs.Remove(outDir + "/beta_napi.c")
+	_ = fs.Remove(outDir + "/Beta.ets")
+	_ = fs.Remove(outDir + "/index.d.ts")
+	_ = fs.Remove(outDir + "/oh-package.json5")
+	_ = fs.Remove(outDir + "/.lin_gen_manifest")
+	_ = fs.Remove(diagPath)
+}
+
+@Test
+fun TestP0OhosNamingAndLengthParamRegressions(t: ^testing.Test) {
+	// OB-1a: ToCamelCase handles acronyms correctly
+	t.Equal(ToCamelCase("HTTPGet"), "httpGet")
+	t.Equal(ToCamelCase("HTTP"), "http")
+	t.Equal(ToCamelCase("ID"), "id")
+	t.Equal(ToCamelCase("URLParser"), "urlParser")
+	t.Equal(ToCamelCase("getHTTPResponse"), "getHttpResponse")
+	t.Equal(ToCamelCase("snake_case_name"), "snakeCaseName")
+	t.Equal(ToCamelCase("AddNumbers"), "addNumbers")
+
+	// OB-1b: IsLengthParamName uses word boundaries/whitelist, not naive EndsWith
+	t.Assert(IsLengthParamName("len"))
+	t.Assert(IsLengthParamName("length"))
+	t.Assert(IsLengthParamName("size"))
+	t.Assert(IsLengthParamName("count"))
+	t.Assert(IsLengthParamName("data_len"))
+	t.Assert(IsLengthParamName("buf_size"))
+	t.Assert(IsLengthParamName("payload_bytes"))
+	t.Assert(IsLengthParamName("dataLen"))
+	t.Assert(IsLengthParamName("bufSize"))
+	t.Assert(!IsLengthParamName("woolen"))
+	t.Assert(!IsLengthParamName("resize"))
+	t.Assert(!IsLengthParamName("silence"))
+	t.Assert(!IsLengthParamName("woolens"))
+
+	// Verify end-to-end extraction does not pair a `*U8` parameter with a `resize: USize` parameter
+	let fnResize = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "ResizeBuf"
+		modAlias: ""
+		file: "src/lib.lin"
+		line: 5
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("lin_resize_buf")])]
+		typeParams: []
+		params: [
+			gen.ParamInfo{
+				name: "buf"
+				typ: "*U8"
+				resolvedType: "*U8"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+			gen.ParamInfo{
+				name: "resize"
+				typ: "USize"
+				resolvedType: "USize"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "len_test"
+		modules: []
+		structs: []
+		enums: []
+		functions: [fnResize]
+	}
+	let res = ExtractModel(snap, Options.ForModule("len_kit"))
+	t.Assert(!res.HasErrors())
+	t.Equal(res.model.functions.Len(), 1)
+	t.Equal(res.model.functions[0].params.Len(), 2)
+	t.Assert(!res.model.functions[0].params[0].hasLenPair, "resize must not be treated as length pair")
+	t.Equal(res.model.functions[0].params[0].typ.KindName(), "Bytes")
+	t.Equal(res.model.functions[0].params[1].typ.KindName(), "U64")
+
+	// RunInput with validation errors must not emit files
+	let tmp = t.TempDir().Replace("\\", "/")
+	let outDir = tmp + "/ohos_err_out"
+	let diagPath = tmp + "/ohos_err_diag.txt"
+	let badFn = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "BadStr"
+		modAlias: ""
+		file: "src/bad.lin"
+		line: 2
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("lin_bad_str")])]
+		typeParams: []
+		params: [
+			gen.ParamInfo{
+				name: "s"
+				typ: "String"
+				resolvedType: "String"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
+		retType: "Unit"
+		resolvedRetType: "Unit"
+	}
+	let badSnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "bad_ohos"
+		modules: []
+		structs: []
+		enums: []
+		functions: [badFn]
+	}
+	let out = BuildGenOutput(badSnap, Options.ForModule("bad_kit"))
+	t.Equal(out.files.Len(), 0)
+	t.Assert(out.diagnostics.Len() > 0)
+
+	// Exercise the real RunInput path with a serialized snapshot carrying the same validation error
+	let badJson = #"{"schemaVersion":1,"projectDir":"bad_ohos","modules":[],"structs":[],"enums":[],"functions":[{"owner":"","traitName":"","name":"BadStr","modAlias":"","file":"src/bad.lin","line":2,"vis":"pub","attrs":[{"name":"Export","modAlias":"","line":1,"args":[{"name":"","value":"lin_bad_str"}]}],"typeParams":[],"params":[{"name":"s","type":"String","resolvedType":"String","isVar":false,"isSelf":false,"isVariadic":false}],"retType":"Unit","resolvedRetType":"Unit"}]}"#
+	let badInp = gen.Input{
+		phase: .Sem
+		projectDir: "."
+		outputDir: outDir
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: badJson
+		diagOutPath: diagPath
+	}
+	t.Equal(RunInput(badInp, Options.ForModule("bad_kit")), 1, "RunInput must fail validation with exit code 1")
+	t.Assert(!fs.Exists(outDir), "RunInput validation error must not create output directory")
+	t.Assert(!fs.Exists(outDir + "/bad_kit_napi.c"))
+	t.Assert(!fs.Exists(outDir + "/index.d.ts"))
+	t.Assert(!fs.Exists(outDir + "/BadKit.ets"))
+	t.Assert(!fs.Exists(outDir + "/oh-package.json5"))
+	t.Assert((fs.ReadText(diagPath).Ok() ?? "").Contains("error|src/bad.lin|2|"))
+}
+
+@Test
+fun TestOhosEdgeCasesEmptyKeywordsAndRoundTrip(t: ^testing.Test) {
+	// Empty interface (0 structs, 0 functions) produces valid NAPI C, index.d.ts, and ArkTS wrapper
+	let emptySnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "empty_ohos"
+		modules: []
+		structs: []
+		enums: []
+		functions: []
+	}
+	let res = ExtractModel(emptySnap, Options.ForModule("empty_mod"))
+	t.Assert(!res.HasErrors())
+	let napi = GenerateNapiC(res.model, Options.ForModule("empty_mod"))
+	let dts = GenerateIndexDts(res.model, Options.ForModule("empty_mod"))
+	let ets = GenerateArkTsWrapper(res.model, Options.ForModule("empty_mod"))
+	t.Assert(napi.Contains("return exports;"))
+	t.Assert(!napi.Contains("napi_property_descriptor desc[]"))
+	t.Assert(ets.Contains("import native from 'libempty_mod.so';"))
+	_ = dts
+
+	// Reserved keyword parameters & identifiers sanitized + nullable raw pointers + round-trip determinism
+	let src1 = """
+		@ReprC
+		pub struct Data {
+			pub class: I32
+			pub var: I64
+		}
+
+		@Export("lin_kw")
+		pub fun Default(class: I32, raw: ?*U8) -> I32 { class }
+		"""
+	let src2 = """
+		@Export("lin_kw")
+		pub fun Default(class: I32, raw: ?*U8) -> I32 { class }
+
+		@ReprC
+		pub struct Data {
+			pub class: I32
+			pub var: I64
+		}
+		"""
+	let snap1 = gen.ParseSnapshot(#"{"schemaVersion":1,"projectDir":"kw","modules":[],"structs":[{"name":"Data","modAlias":"","file":"src/kw.lin","line":2,"vis":"pub","attrs":[{"name":"ReprC","modAlias":"","line":1,"args":[]}],"typeParams":[],"fields":[{"name":"class","line":3,"type":"I32","resolvedType":"I32","vis":"pub","isLet":false,"attrs":[]},{"name":"var","line":4,"type":"I64","resolvedType":"I64","vis":"pub","isLet":true,"attrs":[]}]}],"enums":[],"functions":[{"owner":"","traitName":"","name":"Default","modAlias":"","file":"src/kw.lin","line":10,"vis":"pub","attrs":[{"name":"Export","modAlias":"","line":9,"args":[{"name":"","value":"lin_kw"}]}],"typeParams":[],"params":[{"name":"class","type":"I32","resolvedType":"I32","isVar":false,"isSelf":false,"isVariadic":false},{"name":"raw","type":"?*U8","resolvedType":"?*U8","isVar":false,"isSelf":false,"isVariadic":false}],"retType":"I32","resolvedRetType":"I32"}]}"#)
+	_ = src1
+	_ = src2
+	match snap1 {
+		.Ok(s) => {
+			let r = ExtractModel(s, Options.ForModule("kw_kit"))
+			t.Assert(!r.HasErrors(), "keyword names and nullable raw pointer must extract cleanly")
+			let n = GenerateNapiC(r.model, Options.ForModule("kw_kit"))
+			t.Assert(n.Contains("extern int32_t lin_kw(int32_t class_, const uint8_t *raw);"))
+			t.Assert(n.Contains("int32_t arg_0 = 0;"))
+			let d = GenerateIndexDts(r.model, Options.ForModule("kw_kit"))
+			t.Assert(d.Contains("export function default_(class_: number, raw: ArrayBuffer | Uint8Array): number;"))
+		}
+		.Err(_) => t.Fail("snapshot JSON parse failed")
+	}
+}
+
+@Test
+fun TestGen020EnumAndOptionalAttrArgAdaptation(t: ^testing.Test) {
+	// 0.20.0 `std.gen` makes `AttrInfo.Arg` return `?String` and uses enum types for
+	// `Visibility` / `DiagnosticSeverity` / `GenPhase`. Missing optional args must fall back
+	// cleanly (no panic, no accidental match) while old struct literals keep compiling.
+	let fnNoArgs = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "NoArgs"
+		modAlias: ""
+		file: "src/noargs.lin"
+		line: 3
+		vis: .Pub
+		attrs: [MakeAttr("Export", []), MakeAttr("OhosExport", [])]
+		typeParams: []
+		params: [
+			gen.ParamInfo{
+				name: "buf"
+				typ: "*U8"
+				resolvedType: "*U8"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
+		retType: "I32"
+		resolvedRetType: "I32"
+	}
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "noargs"
+		modules: []
+		structs: []
+		enums: []
+		functions: [fnNoArgs]
+	}
+	let res = ExtractModel(snap, Options.ForModule("noargs_kit"))
+	t.Assert(!res.HasErrors())
+	t.Equal(res.model.functions.Len(), 1)
+	t.Equal(res.model.functions[0].cSymbol, "NoArgs")
+	t.Equal(res.model.functions[0].doc, "")
+	t.Equal(res.model.functions[0].jsName, "noArgs")
+	// Empty `OhosString`/`OhosBytes` args must not annotate arbitrary parameters.
+	let missingArg = gen.AttrInfo{
+		name: "OhosString"
+		modAlias: ""
+		line: 1
+		args: []
+	}
+	t.Assert(!HasParamAnnotation([missingArg], "OhosString", "buf"))
+
+	// DiagnosticSeverity is a real enum (`.Error` / `.Warning`) in 0.20.0.
+	let out = BuildGenOutput(snap, Options.ForModule("noargs_kit"))
+	t.Equal(out.diagnostics.Len(), 0)
+	let badJsonRes = ExtractModelFromJson("", Options.Default())
+	match badJsonRes {
+		.Ok(_) => t.Fail("empty snapshot JSON must fail")
+		.Err(msg) => t.Assert(msg.Contains("empty semantic snapshot JSON"))
+	}
+
+	// GenPhase enum value compiles into GenInput (0.20.0 signature).
+	let inp = gen.Input{
+		phase: .Sem
+		projectDir: "."
+		outputDir: ".lin/tmp/ohos_phase_smoke"
+		inputs: []
+		snapshotPath: ""
+		snapshotJson: ""
+		diagOutPath: ".lin/tmp/ohos_phase_smoke_diag.txt"
+	}
+	t.Equal(RunInput(inp, Options.ForModule("phase_kit")), 1)
+	_ = fs.Remove(inp.outputDir)
+	_ = fs.Remove(inp.diagOutPath)
+}

@@ -20,6 +20,10 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Configure LF line endings (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
 
       - name: Install Lin (Unix)
@@ -64,3 +68,26 @@ jobs:
           tmp="$(mktemp -d)"
           lin build src --target aarch64-ohos --static -o "$tmp/libohos_bridge.a"
           head -c 8 "$tmp/libohos_bridge.a" | grep -q '^!<arch>'
+
+      - name: File size <=600L gate
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          limit = 600
+          bad = []
+          for root, dirs, files in os.walk('.'):
+              dirs[:] = [d for d in dirs if d not in ('.git', '.lin', 'target')]
+              for f in sorted(files):
+                  if not f.endswith('.lin'):
+                      continue
+                  p = os.path.join(root, f)
+                  with open(p, 'r', encoding='utf-8') as fh:
+                      n = sum(1 for _ in fh)
+                  if n > limit:
+                      bad.append(f"{p}: {n} lines > {limit}")
+          if bad:
+              print('\n'.join(bad), file=sys.stderr)
+              sys.exit(1)
+          PY

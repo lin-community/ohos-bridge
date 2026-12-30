@@ -1,0 +1,532 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.gen
+import std.process
+import std.testing
+
+@Test
+fun TestTopologicalStructEmissionAndCycleDetection(t: ^testing.Test) {
+	// Outer names sort alphabetically before inner dependencies:
+	// Alpha -> Zeta, Beta -> Zeta, Top -> (Alpha, Beta), Middle (no deps), LinkedNode -> *LinkedNode (pointer, not cycle).
+	let stAlpha = gen.StructInfo{
+		name: "Alpha"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 10
+		vis: .Pub
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [
+			gen.FieldInfo{
+				name: "z"
+				line: 11
+				typ: "Zeta"
+				resolvedType: "Zeta"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "code"
+				line: 12
+				typ: "I32"
+				resolvedType: "I32"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+		]
+	}
+	let stBeta = gen.StructInfo{
+		name: "Beta"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 20
+		vis: .Pub
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [
+			gen.FieldInfo{
+				name: "first"
+				line: 21
+				typ: "Zeta"
+				resolvedType: "Zeta"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "second"
+				line: 22
+				typ: "Zeta"
+				resolvedType: "Zeta"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+		]
+	}
+	let stMiddle = gen.StructInfo{
+		name: "Middle"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 30
+		vis: .Pub
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [
+			gen.FieldInfo{
+				name: "v"
+				line: 31
+				typ: "F64"
+				resolvedType: "F64"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+		]
+	}
+	let stZeta = gen.StructInfo{
+		name: "Zeta"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 40
+		vis: .Pub
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [
+			gen.FieldInfo{
+				name: "label"
+				line: 41
+				typ: "*CChar"
+				resolvedType: "*CChar"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "id"
+				line: 42
+				typ: "I32"
+				resolvedType: "I32"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+		]
+	}
+	let stTop = gen.StructInfo{
+		name: "Top"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 50
+		vis: .Pub
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [
+			gen.FieldInfo{
+				name: "a"
+				line: 51
+				typ: "Alpha"
+				resolvedType: "Alpha"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "b"
+				line: 52
+				typ: "Beta"
+				resolvedType: "Beta"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+		]
+	}
+	let stLinked = gen.StructInfo{
+		name: "LinkedNode"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 60
+		vis: .Pub
+		attrs: [MakeAttr("ReprC", [])]
+		typeParams: []
+		fields: [
+			gen.FieldInfo{
+				name: "val"
+				line: 61
+				typ: "I32"
+				resolvedType: "I32"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+			gen.FieldInfo{
+				name: "next"
+				line: 62
+				typ: "*LinkedNode"
+				resolvedType: "*LinkedNode"
+				vis: .Pub
+				isLet: false
+				attrs: []
+			},
+		]
+	}
+
+	let fnUseTop = gen.FuncInfo{
+		owner: ""
+		traitName: ""
+		name: "UseTop"
+		modAlias: ""
+		file: "src/nested.lin"
+		line: 70
+		vis: .Pub
+		attrs: [MakeAttr("Export", [MakePosArg("lin_use_top")])]
+		typeParams: []
+		params: [
+			gen.ParamInfo{
+				name: "top"
+				typ: "Top"
+				resolvedType: "Top"
+				isVar: false
+				isSelf: false
+				isVariadic: false
+			},
+		]
+		retType: "Top"
+		resolvedRetType: "Top"
+	}
+
+	let snap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "topo_demo"
+		modules: []
+		structs: [stTop, stAlpha, stBeta, stMiddle, stZeta, stLinked]
+		enums: []
+		functions: [fnUseTop]
+	}
+	let opts = Options.ForModule("topo_kit")
+	let res = ExtractModel(snap, opts)
+	t.Assert(!res.HasErrors(), "valid nested structs + pointer self-ref must extract without error")
+
+	let ordered = TopoSortOhosStructs(res.model.structs)
+	t.Equal(ordered.Len(), 6)
+	// Ready initially: LinkedNode, Middle, Zeta (alphabetical tie-breaking).
+	// After Zeta: Alpha, Beta become ready (alphabetical). After Alpha & Beta: Top.
+	t.Equal(ordered[0].name, "LinkedNode")
+	t.Equal(ordered[1].name, "Middle")
+	t.Equal(ordered[2].name, "Zeta")
+	t.Equal(ordered[3].name, "Alpha")
+	t.Equal(ordered[4].name, "Beta")
+	t.Equal(ordered[5].name, "Top")
+
+	let napi = GenerateNapiC(res.model, opts)
+	let posZetaTypedef = FindSubstringPos(napi, "typedef struct Zeta {")
+	let posAlphaTypedef = FindSubstringPos(napi, "typedef struct Alpha {")
+	let posBetaTypedef = FindSubstringPos(napi, "typedef struct Beta {")
+	let posTopTypedef = FindSubstringPos(napi, "typedef struct Top {")
+	t.Assert(posZetaTypedef >= 0)
+	t.Assert(posAlphaTypedef > posZetaTypedef, "Zeta typedef must precede Alpha typedef")
+	t.Assert(posBetaTypedef > posZetaTypedef, "Zeta typedef must precede Beta typedef")
+	t.Assert(posTopTypedef > posAlphaTypedef, "Alpha typedef must precede Top typedef")
+	t.Assert(posTopTypedef > posBetaTypedef, "Beta typedef must precede Top typedef")
+
+	let posZetaFree = FindSubstringPos(napi, "static void ohos_free_Zeta(")
+	let posAlphaFree = FindSubstringPos(napi, "static void ohos_free_Alpha(")
+	let posTopFree = FindSubstringPos(napi, "static void ohos_free_Top(")
+	t.Assert(posZetaFree >= 0)
+	t.Assert(posAlphaFree > posZetaFree, "ohos_free_Zeta must precede ohos_free_Alpha")
+	t.Assert(posTopFree > posAlphaFree, "ohos_free_Alpha must precede ohos_free_Top")
+
+	let posZetaFrom = FindSubstringPos(napi, "static bool ohos_from_js_Zeta(")
+	let posAlphaFrom = FindSubstringPos(napi, "static bool ohos_from_js_Alpha(")
+	let posTopFrom = FindSubstringPos(napi, "static bool ohos_from_js_Top(")
+	t.Assert(posZetaFrom >= 0)
+	t.Assert(posAlphaFrom > posZetaFrom, "ohos_from_js_Zeta must precede ohos_from_js_Alpha")
+	t.Assert(posTopFrom > posAlphaFrom, "ohos_from_js_Alpha must precede ohos_from_js_Top")
+
+	// Determinism check under reversed snapshot input order
+	let snapRev = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "topo_demo"
+		modules: []
+		structs: [stLinked, stZeta, stMiddle, stBeta, stAlpha, stTop]
+		enums: []
+		functions: [fnUseTop]
+	}
+	let resRev = ExtractModel(snapRev, opts)
+	t.Equal(GenerateNapiC(resRev.model, opts), napi)
+
+	// Direct self-cycle must be rejected cleanly
+	let selfLoopSnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "cycle_self"
+		modules: []
+		structs: [
+			gen.StructInfo{
+				name: "SelfLoop"
+				modAlias: ""
+				file: "src/cyc.lin"
+				line: 3
+				vis: .Pub
+				attrs: [MakeAttr("ReprC", [])]
+				typeParams: []
+				fields: [
+					gen.FieldInfo{
+						name: "next"
+						line: 4
+						typ: "SelfLoop"
+						resolvedType: "SelfLoop"
+						vis: .Pub
+						isLet: false
+						attrs: []
+					},
+				]
+			},
+		]
+		enums: []
+		functions: []
+	}
+	let selfOut = BuildGenOutput(selfLoopSnap, opts)
+	t.Equal(selfOut.files.Len(), 0)
+	t.Assert(selfOut.diagnostics.Len() >= 1)
+	t.Assert(selfOut.diagnostics[0].message.Contains("cyclic by-value struct dependency"))
+
+	// Mutual 2-cycle must be rejected cleanly
+	let mutualSnap = gen.Snapshot{
+		schemaVersion: 1
+		projectDir: "cycle_mutual"
+		modules: []
+		structs: [
+			gen.StructInfo{
+				name: "CycleA"
+				modAlias: ""
+				file: "src/cyc.lin"
+				line: 10
+				vis: .Pub
+				attrs: [MakeAttr("ReprC", [])]
+				typeParams: []
+				fields: [
+					gen.FieldInfo{
+						name: "b"
+						line: 11
+						typ: "CycleB"
+						resolvedType: "CycleB"
+						vis: .Pub
+						isLet: false
+						attrs: []
+					},
+				]
+			},
+			gen.StructInfo{
+				name: "CycleB"
+				modAlias: ""
+				file: "src/cyc.lin"
+				line: 15
+				vis: .Pub
+				attrs: [MakeAttr("ReprC", [])]
+				typeParams: []
+				fields: [
+					gen.FieldInfo{
+						name: "a"
+						line: 16
+						typ: "CycleA"
+						resolvedType: "CycleA"
+						vis: .Pub
+						isLet: false
+						attrs: []
+					},
+				]
+			},
+		]
+		enums: []
+		functions: []
+	}
+	let mutualOut = BuildGenOutput(mutualSnap, opts)
+	t.Equal(mutualOut.files.Len(), 0)
+	t.Equal(mutualOut.diagnostics.Len(), 2)
+	t.Assert(mutualOut.diagnostics[0].message.Contains("cyclic by-value struct dependency"))
+	t.Assert(mutualOut.diagnostics[1].message.Contains("cyclic by-value struct dependency"))
+}
+
+@Test
+fun TestRecursiveStructUtf8CleanupAndCycleSafety(t: ^testing.Test) {
+	let stZeta = OhosStruct{
+		name: "Zeta"
+		cName: "Zeta"
+		doc: ""
+		file: "src/str.lin"
+		line: 1
+		fields: [
+			OhosField{
+				name: "label"
+				cName: "label"
+				typ: .Utf8String
+				isReadonly: false
+			},
+			OhosField{
+				name: "tag"
+				cName: "tag"
+				typ: .I32
+				isReadonly: false
+			},
+		]
+	}
+	let stPure = OhosStruct{
+		name: "PureBox"
+		cName: "PureBox"
+		doc: ""
+		file: "src/str.lin"
+		line: 5
+		fields: [
+			OhosField{
+				name: "id"
+				cName: "id"
+				typ: .I32
+				isReadonly: false
+			},
+		]
+	}
+	let stAlpha = OhosStruct{
+		name: "Alpha"
+		cName: "Alpha"
+		doc: ""
+		file: "src/str.lin"
+		line: 10
+		fields: [
+			OhosField{
+				name: "title"
+				cName: "title"
+				typ: .Utf8String
+				isReadonly: false
+			},
+			OhosField{
+				name: "z1"
+				cName: "z1"
+				typ: .Struct("Zeta")
+				isReadonly: false
+			},
+			OhosField{
+				name: "z2"
+				cName: "z2"
+				typ: .Struct("Zeta")
+				isReadonly: false
+			},
+			OhosField{
+				name: "count"
+				cName: "count"
+				typ: .I32
+				isReadonly: false
+			},
+		]
+	}
+	// Envelope has NO direct Utf8String field — only nested via Alpha -> Zeta.
+	let stEnvelope = OhosStruct{
+		name: "Envelope"
+		cName: "Envelope"
+		doc: ""
+		file: "src/str.lin"
+		line: 20
+		fields: [
+			OhosField{
+				name: "box"
+				cName: "box"
+				typ: .Struct("PureBox")
+				isReadonly: false
+			},
+			OhosField{
+				name: "alpha"
+				cName: "alpha"
+				typ: .Struct("Alpha")
+				isReadonly: false
+			},
+		]
+	}
+
+	let model = BridgeModel{
+		moduleName: "utf8_nested"
+		wrapperClassName: "Utf8Nested"
+		packageName: "libutf8_nested.so"
+		packageVersion: "0.1.0"
+		linLibName: "utf8_nested_lin"
+		structs: [stAlpha, stEnvelope, stPure, stZeta]
+		functions: [
+			OhosFunc{
+				jsName: "consumeEnvelope"
+				cSymbol: "lin_consume_envelope"
+				doc: ""
+				file: "src/str.lin"
+				line: 30
+				params: [OhosParam{ name: "env"; typ: .Struct("Envelope") }]
+				retType: .I32
+			},
+		]
+	}
+
+	t.Assert(StructHasUtf8Field(model, stZeta))
+	t.Assert(StructHasUtf8Field(model, stAlpha))
+	t.Assert(StructHasUtf8Field(model, stEnvelope), "Envelope must recursively detect nested UTF-8 field")
+	t.Assert(!StructHasUtf8Field(model, stPure))
+	t.Assert(ModelUsesUtf8Input(model))
+	t.Assert(FuncNeedsCleanup(model, model.functions[0]))
+
+	let napi = GenerateNapiC(model, Options.ForModule("utf8_nested"))
+	t.Assert(!napi.Contains("ohos_free_PureBox"))
+	t.Assert(napi.Contains("ohos_free_Zeta(&val->z1);"))
+	t.Assert(napi.Contains("ohos_free_Zeta(&val->z2);"))
+	t.Assert(napi.Contains("ohos_free_Alpha(&val->alpha);"))
+	t.Assert(napi.Contains("ohos_free_Envelope(out); return false;"))
+	t.Assert(napi.Contains("ohos_free_Alpha(out); return false;"))
+	t.Assert(napi.Contains("ohos_free_Envelope(&arg_0);"))
+	t.Assert(napi.Contains("goto cleanup;"))
+
+	// Visited-set cycle guard: hand-constructed cyclic model must not infinite-recurse
+	let cycA = OhosStruct{
+		name: "CycA"
+		cName: "CycA"
+		doc: ""
+		file: "src/c.lin"
+		line: 1
+		fields: [
+			OhosField{
+				name: "b"
+				cName: "b"
+				typ: .Struct("CycB")
+				isReadonly: false
+			},
+		]
+	}
+	let cycB = OhosStruct{
+		name: "CycB"
+		cName: "CycB"
+		doc: ""
+		file: "src/c.lin"
+		line: 2
+		fields: [
+			OhosField{
+				name: "a"
+				cName: "a"
+				typ: .Struct("CycA")
+				isReadonly: false
+			},
+			OhosField{
+				name: "s"
+				cName: "s"
+				typ: .Utf8String
+				isReadonly: false
+			},
+		]
+	}
+	let cycModel = BridgeModel{
+		moduleName: "cyc_guard"
+		wrapperClassName: "CycGuard"
+		packageName: "libcyc_guard.so"
+		packageVersion: "0.1.0"
+		linLibName: "cyc_guard_lin"
+		structs: [cycA, cycB]
+		functions: []
+	}
+	t.Assert(StructHasUtf8Field(cycModel, cycA))
+	t.Equal(TopoSortOhosStructs(cycModel.structs).Len(), 2)
+}
