@@ -66,6 +66,12 @@ fun ResolveLinCompilerBin() -> String {
 			return p2
 		}
 	}
+	if fs.Exists("./lin/.lin/toolchains/0.22.0/bin/lin" + exeSuffix) {
+		return "./lin/.lin/toolchains/0.22.0/bin/lin" + exeSuffix
+	}
+	if fs.Exists("../lin/.lin/toolchains/0.22.0/bin/lin" + exeSuffix) {
+		return "../lin/.lin/toolchains/0.22.0/bin/lin" + exeSuffix
+	}
 	let home = if BuildTarget.OS == .Windows {
 		os.Env("USERPROFILE").Trim()
 	} else {
