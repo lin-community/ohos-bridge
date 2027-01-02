@@ -8,12 +8,11 @@
 //! Check from the package root:
 //!   lin check --deny-warnings examples/xcomponent_napi.lin
 
-// WORKAROUND(lin): see LIN_ISSUES.md #ISSUE-081 (`import ohos_bridge` fails with PKG009 for hyphenated package names in Lin 0.21.0); use `import src`.
-import src
+import ohos_bridge
 import std.os
 
 pub fun Main() -> I64 {
-	let opts = src.Options{
+	let opts = ohos_bridge.Options{
 		moduleName: "xcomponent_render"
 		packageName: "@ohos/xcomponent-render"
 		packageVersion: "0.1.0"
@@ -21,20 +20,20 @@ pub fun Main() -> I64 {
 		emitTemplates: true
 	}
 
-	let surfaceInfo = src.OhosStruct{
+	let surfaceInfo = ohos_bridge.OhosStruct{
 		name: "SurfaceSize"
 		cName: "SurfaceSize"
 		doc: "Viewport pixel dimensions reported by OH_NativeXComponent."
 		file: "src/xcomponent.lin"
 		line: 1
 		fields: [
-			src.OhosField{
+			ohos_bridge.OhosField{
 				name: "width"
 				cName: "width"
 				typ: .U32
 				isReadonly: true
 			},
-			src.OhosField{
+			ohos_bridge.OhosField{
 				name: "height"
 				cName: "height"
 				typ: .U32
@@ -43,28 +42,28 @@ pub fun Main() -> I64 {
 		]
 	}
 
-	let onCreate = src.OhosFunc{
+	let onCreate = ohos_bridge.OhosFunc{
 		jsName: "createSurface"
 		cSymbol: "xc_create_surface"
 		doc: "Initializes native rendering state for an XComponent surface ID."
 		file: "src/xcomponent.lin"
 		line: 12
 		params: [
-			src.OhosParam{ name: "surfaceId"; typ: .Utf8String },
-			src.OhosParam{ name: "size"; typ: .Struct("SurfaceSize") },
+			ohos_bridge.OhosParam{ name: "surfaceId"; typ: .Utf8String },
+			ohos_bridge.OhosParam{ name: "size"; typ: .Struct("SurfaceSize") },
 		]
 		retType: .Handle
 	}
 
-	let submitFrame = src.OhosFunc{
+	let submitFrame = ohos_bridge.OhosFunc{
 		jsName: "submitFrame"
 		cSymbol: "xc_submit_frame"
 		doc: "Submits an RGBA8 frame buffer for presentation."
 		file: "src/xcomponent.lin"
 		line: 24
 		params: [
-			src.OhosParam{ name: "handle"; typ: .Handle },
-			src.OhosParam{
+			ohos_bridge.OhosParam{ name: "handle"; typ: .Handle },
+			ohos_bridge.OhosParam{
 				name: "pixels"
 				typ: .Bytes
 				hasLenPair: true
@@ -74,9 +73,9 @@ pub fun Main() -> I64 {
 		retType: .I32
 	}
 
-	let model = src.BridgeModel{
+	let model = ohos_bridge.BridgeModel{
 		moduleName: opts.moduleName
-		wrapperClassName: src.ToPascalCase(opts.moduleName)
+		wrapperClassName: ohos_bridge.ToPascalCase(opts.moduleName)
 		packageName: opts.packageName
 		packageVersion: opts.packageVersion
 		linLibName: opts.moduleName + "_lin"
@@ -84,7 +83,7 @@ pub fun Main() -> I64 {
 		functions: [onCreate, submitFrame]
 	}
 
-	let files = src.GenerateAll(model, opts)
+	let files = ohos_bridge.GenerateAll(model, opts)
 	os.WriteStdout("Generated " + files.Len().ToString() + " OpenHarmony XComponent bridge artifacts.\n")
 	0
 }
